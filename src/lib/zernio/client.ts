@@ -114,13 +114,26 @@ export async function getDefaultProfileId(): Promise<string> {
   return p._id;
 }
 
+/**
+ * Perfil de Zernio de este CRM. La misma cuenta de Zernio puede tener varios negocios
+ * (Yesandy, TicoMall…), cada uno en su perfil: el CRM solo ve y conecta las cuentas del suyo.
+ * ZERNIO_PROFILE_ID lo fija; si falta, se usa el perfil por defecto (el de Yesandy).
+ */
+export async function perfilDelCrm(): Promise<string> {
+  return process.env.ZERNIO_PROFILE_ID?.trim() || getDefaultProfileId();
+}
+
+const idPerfil = (a: ZernioAccount) => (typeof a.profileId === "string" ? a.profileId : a.profileId?._id);
+
+/** Cuentas conectadas del perfil de este CRM (nunca las de otro negocio). */
 export async function listAccounts(): Promise<ZernioAccount[]> {
-  const { accounts } = await zernio<{ accounts: ZernioAccount[] }>("/accounts");
-  return accounts;
+  const profileId = await perfilDelCrm();
+  const { accounts } = await zernio<{ accounts: ZernioAccount[] }>("/accounts", { query: { profileId } });
+  return accounts.filter((a) => idPerfil(a) === profileId);
 }
 
 export async function getConnectUrl(platform: string, redirectUrl: string): Promise<string> {
-  const profileId = await getDefaultProfileId();
+  const profileId = await perfilDelCrm();
   // WhatsApp sin "onboarding" = coexistencia (el número sigue en la app del celular).
   const { authUrl } = await zernio<{ authUrl: string }>(`/connect/${platform}`, {
     query: { profileId, redirect_url: redirectUrl },
