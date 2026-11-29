@@ -320,7 +320,7 @@ export async function downloadAttachment(url: string): Promise<{ bytes: ArrayBuf
   return { bytes: await res.arrayBuffer(), contentType: res.headers.get("content-type") };
 }
 
-export type WebhookSetting = { _id: string; name: string; url: string; events: string[]; isActive: boolean };
+export type WebhookSetting = { _id: string; name: string; url: string; events: string[]; isActive: boolean; profileIds?: string[] };
 
 export const WEBHOOK_EVENTS = [
   "message.received",
@@ -343,7 +343,9 @@ export async function registerWebhook(url: string): Promise<WebhookSetting> {
   const secret = process.env.ZERNIO_WEBHOOK_SECRET;
   if (!secret) throw new Error("Falta ZERNIO_WEBHOOK_SECRET");
   const existing = (await listWebhooks()).find((w) => w.name === WEBHOOK_NAME);
-  const body = { name: WEBHOOK_NAME, url, events: [...WEBHOOK_EVENTS], secret, isActive: true };
+  // profileIds: Zernio solo manda los eventos del perfil de este CRM (no los de TicoMall u otros).
+  const profileIds = [await perfilDelCrm()];
+  const body = { name: WEBHOOK_NAME, url, events: [...WEBHOOK_EVENTS], secret, isActive: true, profileIds };
   if (existing) {
     const r = await zernio<{ webhook: WebhookSetting }>("/webhooks/settings", {
       method: "PUT",
