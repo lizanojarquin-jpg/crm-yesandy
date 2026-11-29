@@ -3,6 +3,7 @@ import type { Mensaje } from "@/lib/inbox/queries";
 import { claveDia, encabezadoDia, hora } from "@/lib/formato";
 import { textoEtapa } from "@/lib/inbox/etiquetas";
 import { BotonCorregir } from "../../entrenar/corregir-form";
+import { AbrirUbicacion } from "./abrir-ubicacion";
 
 export function Mensajes({ mensajes, nombres, esAdmin }: { mensajes: Mensaje[]; nombres: Map<string, string>; esAdmin: boolean }) {
   if (!mensajes.length) {
@@ -161,13 +162,12 @@ function AnuncioOrigen({ a }: { a: NonNullable<Mensaje["anuncio"]> }) {
   );
 }
 
-/** Ubicación que mandó el cliente: mapa y botones para abrirla en Google Maps o Waze. */
+/** Ubicación que mandó el cliente: mapa y la app de mapas que elija la vendedora. */
 function Ubicacion({ u }: { u: NonNullable<Mensaje["ubicacion"]> }) {
   const ll = `${u.latitude},${u.longitude}`;
   const d = 0.004;
   const bbox = [u.longitude - d, u.latitude - d * 0.6, u.longitude + d, u.latitude + d * 0.6].join(",");
   const google = `https://www.google.com/maps/search/?api=1&query=${ll}`;
-  const boton = "inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-accent px-2 text-[13px] font-medium text-accent-foreground";
   return (
     <div className="-mx-1 mb-1 w-72 max-w-[calc(100vw-5rem)] overflow-hidden rounded-xl border border-border bg-background text-foreground">
       {/* Tocar el mapa abre Google Maps (el mapa en sí no se mueve dentro del chat). */}
@@ -185,14 +185,7 @@ function Ubicacion({ u }: { u: NonNullable<Mensaje["ubicacion"]> }) {
       <div className="p-2">
         <p className="text-sm font-medium">📍 {u.name || "Ubicación del cliente"}</p>
         {u.address && <p className="text-xs text-muted">{u.address}</p>}
-        <div className="mt-2 flex gap-2">
-          <a href={google} target="_blank" rel="noreferrer" className={boton}>
-            Google Maps
-          </a>
-          <a href={`https://waze.com/ul?ll=${ll}&navigate=yes`} target="_blank" rel="noreferrer" className={boton}>
-            Waze
-          </a>
-        </div>
+        <AbrirUbicacion lat={u.latitude} lng={u.longitude} nombre={u.name || "Ubicación del cliente"} />
       </div>
     </div>
   );

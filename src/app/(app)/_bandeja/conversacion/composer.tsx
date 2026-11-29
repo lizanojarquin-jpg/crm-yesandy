@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { convertirAOgg, puedeConvertirAOgg } from "@/lib/audio/ogg-opus";
 import { convertirAMp3 } from "@/lib/audio/mp3";
 import { comprimirFoto, esFoto, prepararFoto } from "@/lib/fotos";
+import { esVideo, miniaturaVideo, prepararVideo, VideoError } from "@/lib/video";
 import { reportarFalla } from "@/lib/diagnostico-cliente";
 import { pedirMicrofono } from "@/lib/microfono";
 import { enviar, escribiendo, prepararSubida, type Estado } from "../acciones";
@@ -48,9 +49,38 @@ type Props = {
   respuestas?: { id: string; title: string; body: string }[];
   /** Nombre con el que se presenta quien responde. */
   vendedora?: string;
+  /** Peso máximo de un video en este canal (0 = el canal no recibe videos). */
+  limiteVideo?: number;
 };
 
-type Foto = { archivo: File; vista: string };
+/** Foto o video por enviar. El video se prepara (MP4 y peso del canal) antes de poder enviarse. */
+type Foto = {
+  id: string;
+  archivo: File;
+  vista: string | null;
+  video?: { segundos: number; listo: boolean; avance?: number; error?: string; necesitaToque?: boolean; original: File };
+};
+
+/** Grupos para enviar: un video "pesa" como 3 fotos (la plataforma tarda más en bajarlo). */
+function agrupar(lista: Foto[]): Foto[][] {
+  const grupos: Foto[][] = [];
+  let actual: Foto[] = [];
+  let peso = 0;
+  for (const f of lista) {
+    const p = f.video ? 3 : 1;
+    if (actual.length && peso + p > GRUPO) {
+      grupos.push(actual);
+      actual = [];
+      peso = 0;
+    }
+    actual.push(f);
+    peso += p;
+  }
+  if (actual.length) grupos.push(actual);
+  return grupos;
+}
+
+const duracion = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 function rellenar(texto: string, cliente: string, vendedora: string) {
   // Sin nombre del cliente: "¡Hola {cliente}!" → "¡Hola!" y "gracias, {cliente}!" → "gracias!".
@@ -72,6 +102,7 @@ export function Composer({
   primerNombre,
   respuestas,
   vendedora,
+  limiteVideo = 0,
 }: Props) {
   const [texto, setTexto] = useState("");
   const [rapidas, setRapidas] = useState(false);
@@ -87,6 +118,7 @@ export function Composer({
   const [idem, setIdem] = useState(() => crypto.randomUUID());
   const archivo = useRef<HTMLInputElement>(null);
   const camara = useRef<HTMLInputElement>(null);
+  const grabarVideo = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const ultimoEscribiendo = useRef(0);
   // Archivo ya subido → su ruta, para que un reintento no lo vuelva a subir.
@@ -95,7 +127,7 @@ export function Composer({
   const convertidos = useRef(new WeakMap<File, File>());
 
   const quitarFotos = () => {
-    fotos.forEach((f) => URL.revokeObjectURL(f.vista));
+    fotos.forEach((f) => f.vista && URL.revokeObjectURL(f.vista));
     setFotos([]);
     if (archivo.current) archivo.current.value = "";
   };
@@ -157,6 +189,11 @@ export function Composer({
         const listos: File[] = [];
         if (tipo === "image") {
           for (const [i, f] of faltan.entries()) {
+            // Los videos ya vienen preparados (MP4 y del peso del canal).
+            if (f.type === "video/mp4") {
+              listos.push(f);
+              continue;
+            }
             try {
               listos.push(await comprimirFoto(f));
             } catch (e) {
@@ -168,7 +205,7 @@ export function Composer({
         } else listos.push(...faltan);
         const r = await prepararSubida(
           conversationId,
-          listos.map((f) => ({ tipo, mime: f.type, tamano: f.size })),
+          listos.map((f) => ({ tipo: f.type === "video/mp4" ? ("video" as const) : tipo, mime: f.type, tamano: f.size })),
         );
         if (!r.ok) {
           setProblema(r.mensaje);
@@ -216,16 +253,24 @@ export function Composer({
    * de la lista. Si algo falla, quedan solo las que faltan y se vuelve a tocar enviar.
    */
   async function mandarFotos() {
+    if (fotos.some((f) => f.video && !f.video.listo)) {
+      setProblema(
+        fotos.some((f) => f.video?.error)
+          ? "Hay un video que no se pudo preparar: tócalo para intentarlo de nuevo o quítalo."
+          : "Espera a que termine de preparar el video.",
+      );
+      return;
+    }
     const lista = [...fotos];
     const total = lista.length;
+    const grupos = agrupar(lista);
     let pie = texto;
     let hechas = 0;
     setEnviandoFotos(true);
     setProblema(null);
     try {
-      while (hechas < total) {
-        const grupo = lista.slice(hechas, hechas + GRUPO);
-        setProgreso(total > GRUPO ? `enviando ${hechas + 1} a ${hechas + grupo.length} de ${total}…` : null);
+      for (const grupo of grupos) {
+        setProgreso(grupos.length > 1 || grupo.some((f) => f.video) ? `enviando ${hechas + 1} a ${hechas + grupo.length} de ${total}…` : null);
         const rutas = await subir(
           grupo.map((f) => f.archivo),
           "image",
@@ -248,7 +293,7 @@ export function Composer({
         }
         if (!r?.ok) {
           setProblema(
-            hechas ? `Se enviaron ${hechas} de ${total} fotos. Toca enviar otra vez para mandar las que faltan.` : (r?.mensaje ?? "No se pudo enviar."),
+            hechas ? `Se enviaron ${hechas} de ${total}. Toca enviar otra vez para mandar lo que falta.` : (r?.mensaje ?? "No se pudo enviar."),
           );
           return;
         }
@@ -265,8 +310,9 @@ export function Composer({
   }
 
   function quitarEnviadas(enviadas: Foto[]) {
-    enviadas.forEach((f) => URL.revokeObjectURL(f.vista));
-    setFotos((a) => a.filter((f) => !enviadas.includes(f)));
+    enviadas.forEach((f) => f.vista && URL.revokeObjectURL(f.vista));
+    const ids = new Set(enviadas.map((f) => f.id));
+    setFotos((a) => a.filter((f) => !ids.has(f.id)));
   }
 
   /** El cliente ve "escribiendo…" (como máximo un aviso cada 15 s). En WhatsApp además queda leído. */
@@ -315,13 +361,31 @@ export function Composer({
     const nuevas = Array.from(lista ?? []);
     if (archivo.current) archivo.current.value = "";
     if (camara.current) camara.current.value = "";
+    if (grabarVideo.current) grabarVideo.current.value = "";
     if (!nuevas.length) return;
     const espacio = MAX_FOTOS - fotos.length;
-    setProblema(nuevas.length > espacio ? `Se pueden enviar hasta ${MAX_FOTOS} fotos a la vez.` : null);
+    setProblema(nuevas.length > espacio ? `Se pueden enviar hasta ${MAX_FOTOS} fotos o videos a la vez.` : null);
     setPreparando(true);
     let fallidas = 0;
+    const videos: Foto[] = [];
     try {
       for (const f of nuevas.slice(0, Math.max(0, espacio))) {
+        if (esVideo(f)) {
+          if (!limiteVideo) {
+            setProblema("Por este canal no se pueden enviar videos.");
+            continue;
+          }
+          const { mini, segundos } = await miniaturaVideo(f);
+          const item: Foto = {
+            id: crypto.randomUUID(),
+            archivo: f,
+            vista: mini ? URL.createObjectURL(mini) : null,
+            video: { segundos, listo: false, original: f },
+          };
+          videos.push(item);
+          setFotos((a) => [...a, item]);
+          continue;
+        }
         if (!esFoto(f)) {
           fallidas++;
           reportarFalla("foto no reconocida", null, `${f.type || "sin tipo"} ${f.name} ${f.size} bytes`);
@@ -329,12 +393,14 @@ export function Composer({
         }
         try {
           const { archivo: lista, mini } = await prepararFoto(f);
-          setFotos((a) => [...a, { archivo: lista, vista: URL.createObjectURL(mini) }]);
+          setFotos((a) => [...a, { id: crypto.randomUUID(), archivo: lista, vista: URL.createObjectURL(mini) }]);
         } catch (e) {
           fallidas++;
           reportarFalla("preparar foto", e, `${f.type || "sin tipo"} ${f.name} ${f.size} bytes`);
         }
       }
+      // Los videos se preparan uno por uno (si pesan mucho, se achican: tarda lo que dura el video).
+      for (const v of videos) await prepararUnVideo(v);
     } finally {
       setPreparando(false);
     }
@@ -347,10 +413,49 @@ export function Composer({
     }
   }
 
-  function quitarFoto(i: number) {
-    URL.revokeObjectURL(fotos[i].vista);
-    setFotos((a) => a.filter((_, j) => j !== i));
+  function cambiarVideo(id: string, cambio: Partial<NonNullable<Foto["video"]>>, archivoNuevo?: File) {
+    setFotos((a) =>
+      a.map((f) => (f.id === id && f.video ? { ...f, archivo: archivoNuevo ?? f.archivo, video: { ...f.video, ...cambio } } : f)),
+    );
   }
+
+  async function prepararUnVideo(item: Foto) {
+    if (!item.video) return;
+    const original = item.video.original;
+    cambiarVideo(item.id, { error: undefined, necesitaToque: false, avance: 0 });
+    try {
+      // Un poco por debajo del límite del canal, por si acaso.
+      const listo = await prepararVideo(original, Math.floor(limiteVideo * 0.95), (p) => cambiarVideo(item.id, { avance: p }));
+      cambiarVideo(item.id, { listo: true, avance: undefined }, listo);
+    } catch (e) {
+      const necesitaToque = e instanceof VideoError && e.necesitaToque;
+      if (!necesitaToque) reportarFalla("preparar video", e, `${original.type || "sin tipo"} ${original.name} ${original.size} bytes`);
+      cambiarVideo(item.id, {
+        listo: false,
+        avance: undefined,
+        necesitaToque,
+        error: e instanceof Error ? e.message : "No se pudo preparar el video.",
+      });
+    }
+  }
+
+  async function reintentarVideo(item: Foto) {
+    setPreparando(true);
+    try {
+      await prepararUnVideo(item);
+    } finally {
+      setPreparando(false);
+    }
+  }
+
+  function quitarFoto(i: number) {
+    const f = fotos[i];
+    if (f.vista) URL.revokeObjectURL(f.vista);
+    setFotos((a) => a.filter((x) => x.id !== f.id));
+  }
+
+  const hayVideos = fotos.some((f) => f.video);
+  const videoPreparando = fotos.find((f) => f.video?.avance !== undefined);
 
   const vacio = !texto.trim() && !fotos.length;
 
@@ -423,19 +528,41 @@ export function Composer({
             </ul>
           )}
 
-          {preparando && !fotos.length && <p className="mb-2 text-xs text-muted">Preparando fotos…</p>}
+          {preparando && !fotos.length && <p className="mb-2 text-xs text-muted">Preparando…</p>}
           {fotos.length > 0 && (
             <div className="mb-2">
-              <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Fotos por enviar">
+              <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Fotos y videos por enviar">
                 {fotos.map((f, i) => (
-                  <li key={f.vista} className="relative shrink-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local */}
-                    <img src={f.vista} alt={`Foto ${i + 1} por enviar`} className="h-20 w-20 rounded-lg object-cover" />
+                  <li key={f.id} className="relative shrink-0">
+                    {f.vista ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- vista previa local
+                      <img src={f.vista} alt={`${f.video ? "Video" : "Foto"} ${i + 1} por enviar`} className="h-20 w-20 rounded-lg object-cover" />
+                    ) : (
+                      <span className="flex h-20 w-20 items-center justify-center rounded-lg bg-background text-2xl" aria-label={`Video ${i + 1} por enviar`}>
+                        🎬
+                      </span>
+                    )}
+                    {f.video && (
+                      <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1 rounded-b-lg bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                        ▶ {f.video.segundos ? duracion(f.video.segundos) : "video"}
+                        {f.video.avance !== undefined && <span className="ml-auto">{Math.round(f.video.avance * 100)}%</span>}
+                      </span>
+                    )}
+                    {f.video?.error && (
+                      <button
+                        type="button"
+                        onClick={() => reintentarVideo(f)}
+                        disabled={ocupado}
+                        className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/55 px-1 text-center text-[11px] leading-tight font-semibold text-white"
+                      >
+                        {f.video.necesitaToque ? "Preparar video" : "⚠ Reintentar"}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => quitarFoto(i)}
-                      disabled={ocupado}
-                      aria-label={`Quitar foto ${i + 1}`}
+                      disabled={enviandoFotos || subiendo || pendiente}
+                      aria-label={`Quitar ${f.video ? "video" : "foto"} ${i + 1}`}
                       className="absolute -top-1.5 -right-1.5 flex size-6 items-center justify-center rounded-full bg-foreground text-xs text-background shadow"
                     >
                       ✕
@@ -448,7 +575,7 @@ export function Composer({
                       type="button"
                       onClick={() => archivo.current?.click()}
                       disabled={ocupado}
-                      aria-label="Agregar más fotos"
+                      aria-label="Agregar más fotos o videos"
                       className="flex h-20 w-20 items-center justify-center rounded-lg border border-dashed border-border text-2xl text-muted hover:text-foreground"
                     >
                       +
@@ -457,9 +584,23 @@ export function Composer({
                 )}
               </ul>
               <p className="mt-0.5 text-xs text-muted">
-                {fotos.length} {fotos.length === 1 ? "foto" : "fotos"} · cada una llega como un mensaje
-                {preparando ? " · preparando…" : progreso ? ` · ${progreso}` : subiendo ? " · subiendo…" : enviandoFotos ? " · enviando…" : ""}
+                {fotos.length} {hayVideos ? (fotos.length === 1 ? "video" : "fotos y videos") : fotos.length === 1 ? "foto" : "fotos"} · cada{" "}
+                {hayVideos ? "uno" : "una"} llega como un mensaje
+                {videoPreparando
+                  ? " · achicando el video, no salgas de esta pantalla…"
+                  : preparando
+                    ? " · preparando…"
+                    : progreso
+                      ? ` · ${progreso}`
+                      : subiendo
+                        ? " · subiendo…"
+                        : enviandoFotos
+                          ? " · enviando…"
+                          : ""}
               </p>
+              {fotos.find((f) => f.video?.error && !f.video.necesitaToque)?.video?.error && (
+                <p className="text-xs text-danger">{fotos.find((f) => f.video?.error && !f.video.necesitaToque)!.video!.error}</p>
+              )}
             </div>
           )}
 
@@ -469,11 +610,22 @@ export function Composer({
                 <input
                   ref={archivo}
                   type="file"
-                  accept="image/*"
+                  accept={limiteVideo ? "image/*,video/*" : "image/*"}
                   multiple
                   className="hidden"
                   onChange={(e) => agregarFotos(e.target.files)}
                 />
+                {/* Abre la cámara en modo video; el video queda en la lista para enviar. */}
+                {limiteVideo > 0 && (
+                  <input
+                    ref={grabarVideo}
+                    type="file"
+                    accept="video/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => agregarFotos(e.target.files)}
+                  />
+                )}
                 {/* Abre la cámara del celular directamente; la foto queda en la lista para enviar. */}
                 <input
                   ref={camara}
@@ -495,11 +647,26 @@ export function Composer({
                     <circle cx="12" cy="13" r="3.5" />
                   </svg>
                 </button>
+                {/* Mientras se escribe se oculta, para dejar espacio al texto (como en WhatsApp). */}
+                {limiteVideo > 0 && !texto && (
+                  <button
+                    type="button"
+                    onClick={() => grabarVideo.current?.click()}
+                    disabled={ocupado || fotos.length >= MAX_FOTOS}
+                    aria-label="Grabar video con la cámara"
+                    className="hidden size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-background hover:text-foreground [@media(pointer:coarse)]:flex"
+                  >
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <rect x="2.5" y="6" width="13" height="12" rx="2" />
+                      <path d="m15.5 10.5 6-3.5v10l-6-3.5" />
+                    </svg>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => archivo.current?.click()}
                   disabled={ocupado}
-                  aria-label="Adjuntar fotos"
+                  aria-label={limiteVideo ? "Adjuntar fotos o videos de la galería" : "Adjuntar fotos"}
                   className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-background hover:text-foreground"
                 >
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

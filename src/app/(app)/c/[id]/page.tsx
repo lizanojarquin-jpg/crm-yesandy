@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getUsuarioActual } from "@/lib/auth";
 import { conQs, leerFiltros, qs } from "@/lib/inbox/filtros";
-import { listarEquipo, listarMensajes, listarRespuestasRapidas, obtenerConversacion, traspasoAbierto } from "@/lib/inbox/queries";
+import { listarEquipo, listarMensajes, listarRespuestasRapidas, obtenerConversacion, traspasoAbierto, ultimoComentario } from "@/lib/inbox/queries";
 import { leerAjustesIA } from "@/lib/ia/asesora";
 import { AvisoTraspaso } from "../../_bandeja/conversacion/traspaso";
 import { ControlIA } from "../../_bandeja/conversacion/control-ia";
@@ -22,6 +22,9 @@ import { MarcarLeida } from "../../_bandeja/conversacion/marcar-leida";
 export const metadata = { title: "Conversación · CRM Yesandy" };
 // Un grupo de 10 fotos tarda unos 12 s (a veces 30 s si WhatsApp va lento).
 export const maxDuration = 120;
+
+/** Peso máximo de un video por canal (TikTok no recibe videos por mensaje). */
+const LIMITE_VIDEO: Record<string, number> = { whatsapp: 16 * 1024 * 1024, facebook: 25 * 1024 * 1024, instagram: 25 * 1024 * 1024 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -69,6 +72,13 @@ export default async function ConversacionPage({
   // Fuera de las 24 h de WhatsApp solo se puede escribir con una plantilla aprobada.
   const plantillas =
     !ventana.puede && conv.canal.platform === "whatsapp" ? await plantillasUsables(conv.canal.zernio_account_id) : undefined;
+  // En Facebook el enlace lleva directo al comentario (para buscarlo rápido en la app).
+  const comentarioFb = esComentario && conv.canal.platform === "facebook" && conv.post_permalink ? await ultimoComentario(conv.id) : null;
+  const enlacePublicacion = conv.post_permalink
+    ? comentarioFb
+      ? `${conv.post_permalink}${conv.post_permalink.includes("?") ? "&" : "?"}comment_id=${encodeURIComponent(comentarioFb)}`
+      : conv.post_permalink
+    : null;
 
   const cabecera = (
     <>
@@ -116,14 +126,14 @@ export default async function ConversacionPage({
 
   const cuerpo = (
     <>
-      {esComentario && conv.post_permalink && (
+      {esComentario && enlacePublicacion && (
         <a
-          href={conv.post_permalink}
+          href={enlacePublicacion}
           target="_blank"
           rel="noreferrer"
           className="border-b border-border bg-surface px-4 py-2 text-sm text-accent underline-offset-2 hover:underline"
         >
-          Ver la publicación en {canal.texto} ↗
+          {comentarioFb ? `Ver el comentario en ${canal.texto} ↗` : `Ver la publicación en ${canal.texto} ↗`}
         </a>
       )}
       {traspaso && <AvisoTraspaso traspaso={traspaso} />}
@@ -154,6 +164,7 @@ export default async function ConversacionPage({
               primerNombre={primerNombre(conv.contacto.name)}
               respuestas={respuestas}
               vendedora={miNombre}
+              limiteVideo={esComentario ? 0 : (LIMITE_VIDEO[conv.canal.platform] ?? 0)}
             />
           ) : (
             <div className="border-t border-border bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

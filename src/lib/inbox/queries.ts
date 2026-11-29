@@ -319,6 +319,21 @@ export type Traspaso = {
 };
 
 /** Último traspaso de la IA que nadie ha tomado en esta conversación. */
+/** Id del último comentario del cliente en el hilo (para abrirlo directo en Facebook). */
+export async function ultimoComentario(conversationId: string): Promise<string | null> {
+  const sb = await createClient();
+  const { data } = await sb
+    .from("messages")
+    .select("external_message_id")
+    .eq("conversation_id", conversationId)
+    .eq("direction", "inbound")
+    .not("external_message_id", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data?.external_message_id ?? null;
+}
+
 export async function traspasoAbierto(conversationId: string): Promise<Traspaso | null> {
   const sb = await createClient();
   const { data } = await sb

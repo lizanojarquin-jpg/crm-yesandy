@@ -9,6 +9,7 @@ import { horaCorta } from "@/lib/formato";
 import { ventanaMensajes } from "@/lib/inbox/ventana";
 import { SelectEtapa } from "./select-etapa";
 import { SelectVendedora } from "./select-vendedora";
+import { BotonSeleccionar, FilaSeleccionable, SeleccionProvider } from "./seleccion";
 
 export async function ListaConversaciones({
   filtros,
@@ -33,6 +34,12 @@ export async function ListaConversaciones({
   const hayFiltros = Boolean(f.canal || f.etapa || f.ver || f.sinLeer || f.cerradas || f.buscar || f.vendedora);
 
   return (
+    <SeleccionProvider
+      ids={convs.map((c) => c.id)}
+      esAdmin={esAdmin}
+      usuarioId={usuarioId}
+      equipo={equipo.map((p) => ({ id: p.id, display_name: p.display_name }))}
+    >
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-2 border-b border-border px-4 pt-4 pb-3">
         <div className="flex items-baseline justify-between">
@@ -40,7 +47,10 @@ export async function ListaConversaciones({
             {f.buscar ? "Búsqueda" : f.cerradas ? "Cerradas" : "Bandeja"}
             {vendedora && <span className="font-normal text-muted"> · {vendedora}</span>}
           </h1>
-          <span className="shrink-0 text-xs text-muted">{convs.length === 150 ? "150+" : convs.length} conversaciones</span>
+          <span className="flex shrink-0 items-baseline gap-3 text-xs text-muted">
+            {convs.length === 150 ? "150+" : convs.length} conversaciones
+            {convs.length > 0 && <BotonSeleccionar />}
+          </span>
         </div>
         {/* Buscar por nombre o teléfono: conserva los demás filtros. */}
         <form action={ruta} method="get" role="search" className="relative">
@@ -155,6 +165,7 @@ export async function ListaConversaciones({
             const atiende = c.assigned_to ? nombres.get(c.assigned_to) : null;
             return (
               <li key={c.id}>
+                <FilaSeleccionable id={c.id}>
                 <Link
                   href={conQs(`/c/${c.id}`, q)}
                   aria-current={activa ? "page" : undefined}
@@ -193,11 +204,13 @@ export async function ListaConversaciones({
                     </div>
                   </div>
                 </Link>
+                </FilaSeleccionable>
               </li>
             );
           })}
         </ul>
       )}
     </div>
+    </SeleccionProvider>
   );
 }

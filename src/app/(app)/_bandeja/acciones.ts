@@ -28,15 +28,19 @@ export type Estado = { ok: boolean; mensaje: string; n?: number; enviadas?: numb
 const MAX_FOTOS = 10;
 const MAX_IMAGEN = 5 * 1024 * 1024; // límite de WhatsApp
 const MAX_AUDIO = 16 * 1024 * 1024; // límite de WhatsApp
-/** Canales que reciben audios por mensaje directo (TikTok solo acepta texto o una foto). */
+/** Videos: WhatsApp acepta hasta 16 MB; Messenger e Instagram, 25 MB. */
+const MAX_VIDEO: Record<string, number> = { whatsapp: 16 * 1024 * 1024, facebook: 25 * 1024 * 1024, instagram: 25 * 1024 * 1024 };
+/** Canales que reciben audios y videos por mensaje directo (TikTok solo acepta texto o una foto). */
 const CANALES_AUDIO = ["whatsapp", "facebook", "instagram"];
+type TipoArchivo = "image" | "audio" | "video";
 /** Tipo de archivo que se guarda, según la extensión (no se confía en lo que diga el navegador). */
-const FORMATOS: Record<string, { tipo: "image" | "audio"; mime: string }> = {
+const FORMATOS: Record<string, { tipo: TipoArchivo; mime: string }> = {
   jpg: { tipo: "image", mime: "image/jpeg" },
   png: { tipo: "image", mime: "image/png" },
   m4a: { tipo: "audio", mime: "audio/mp4" },
   ogg: { tipo: "audio", mime: "audio/ogg" },
   mp3: { tipo: "audio", mime: "audio/mpeg" },
+  mp4: { tipo: "video", mime: "video/mp4" },
 };
 const EXTENSION: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -44,7 +48,9 @@ const EXTENSION: Record<string, string> = {
   "audio/mp4": "m4a",
   "audio/ogg": "ogg",
   "audio/mpeg": "mp3",
+  "video/mp4": "mp4",
 };
+const MB = (n: number) => `${Math.round(n / 1024 / 1024)} MB`;
 /**
  * Formato de audio que acepta cada canal: WhatsApp nota de voz OGG/Opus o, de respaldo en iPhones
  * que no pueden crearla, MP3 (rechaza el M4A del navegador); Instagram rechaza OGG y acepta M4A;
@@ -108,7 +114,10 @@ function explicar(e: unknown): string {
     if (t.includes("132001")) return "Meta no encontró esa plantilla (revisa el nombre y el idioma).";
     if (t.includes("131047")) return "Pasaron más de 24 horas: solo se puede enviar una plantilla aprobada.";
     if (t.includes("privateReplyConsumed")) return "Ese comentario ya recibió su mensaje privado (Meta permite uno por comentario).";
-    if (t.includes("attachment_fetch_failed")) return "La plataforma no pudo descargar la imagen. Intenta de nuevo.";
+    if (t.includes("attachment_fetch_failed")) return "La plataforma no pudo descargar el archivo. Intenta de nuevo.";
+    if (t.includes("131053") || t.includes("131052")) {
+      return "WhatsApp no aceptó el archivo (formato no compatible). Si es un video, prueba grabándolo con el botón de video del CRM.";
+    }
     if (e.status === 429) return "Demasiados mensajes seguidos. Espera un momento y vuelve a intentar.";
     if (t.includes("message_allowance_exceeded")) return "Se agotaron los mensajes del plan de Zernio de este mes.";
     return `No se pudo enviar. ${e.message}`;
@@ -124,7 +133,7 @@ export type Subida = { ok: true; subidas: { ruta: string; token: string }[] } | 
  */
 export async function prepararSubida(
   conversationId: string,
-  archivos: { tipo: "image" | "audio"; mime: string; tamano: number }[],
+  archivos: { tipo: TipoArchivo; mime: string; tamano: number }[],
 ): Promise<Subida> {
   const usuario = await getUsuarioActual();
   const conv = await cargar(conversationId);
@@ -137,10 +146,13 @@ export async function prepararSubida(
 
   const audios = archivos.filter((a) => a.tipo === "audio");
   if (!archivos.length) return { ok: false, mensaje: "No hay archivos para enviar." };
-  if (archivos.length - audios.length > MAX_FOTOS) return { ok: false, mensaje: `Se pueden enviar hasta ${MAX_FOTOS} fotos a la vez.` };
+  if (archivos.length - audios.length > MAX_FOTOS) return { ok: false, mensaje: `Se pueden enviar hasta ${MAX_FOTOS} fotos o videos a la vez.` };
   if (audios.length && (audios.length > 1 || archivos.length > 1)) return { ok: false, mensaje: "El audio se envía solo." };
   if (audios.length && !CANALES_AUDIO.includes(conv.canal.platform)) {
     return { ok: false, mensaje: "Los audios solo se pueden enviar por WhatsApp, Messenger e Instagram." };
+  }
+  if (archivos.some((a) => a.tipo === "video") && !CANALES_AUDIO.includes(conv.canal.platform)) {
+    return { ok: false, mensaje: "Los videos solo se pueden enviar por WhatsApp, Messenger e Instagram." };
   }
 
   const admin = createAdminClient();
@@ -153,11 +165,22 @@ export async function prepararSubida(
         mensaje:
           a.tipo === "audio"
             ? "Este navegador no puede preparar audios para este canal. Actualiza Chrome o Safari e intenta de nuevo."
-            : "Solo se pueden enviar fotos JPG o PNG.",
+            : a.tipo === "video"
+              ? "Este video no se pudo preparar en formato MP4. Prueba con otro video o grábalo desde el CRM."
+              : "Solo se pueden enviar fotos JPG o PNG.",
       };
     }
-    if (a.tamano <= 0 || a.tamano > (a.tipo === "audio" ? MAX_AUDIO : MAX_IMAGEN)) {
-      return { ok: false, mensaje: a.tipo === "audio" ? "El audio pesa demasiado (máximo 16 MB)." : "Cada foto puede pesar hasta 5 MB." };
+    const maximo = a.tipo === "audio" ? MAX_AUDIO : a.tipo === "video" ? (MAX_VIDEO[conv.canal.platform] ?? 0) : MAX_IMAGEN;
+    if (a.tamano <= 0 || a.tamano > maximo) {
+      return {
+        ok: false,
+        mensaje:
+          a.tipo === "audio"
+            ? "El audio pesa demasiado (máximo 16 MB)."
+            : a.tipo === "video"
+              ? `El video pesa demasiado: este canal acepta hasta ${MB(maximo)}. Envía uno más corto.`
+              : "Cada foto puede pesar hasta 5 MB.",
+      };
     }
     const ruta = `${conv.id}/enviados/${crypto.randomUUID()}.${ext}`;
     const { data, error } = await admin.storage.from("attachments").createSignedUploadUrl(ruta);
@@ -169,7 +192,7 @@ export async function prepararSubida(
 
 /** Rutas subidas con `prepararSubida`: solo se aceptan las de esta conversación. */
 function leerAdjuntos(conversationId: string, fd: FormData) {
-  const patron = new RegExp(`^${conversationId}/enviados/[0-9a-f-]{36}\\.(jpg|png|m4a|ogg|mp3)$`);
+  const patron = new RegExp(`^${conversationId}/enviados/[0-9a-f-]{36}\\.(jpg|png|m4a|ogg|mp3|mp4)$`);
   const rutas = fd.getAll("adjunto").map(String);
   if (rutas.some((r) => !patron.test(r))) return null;
   return rutas.map((ruta) => ({ ruta, ...FORMATOS[ruta.split(".").pop()!] }));
@@ -186,7 +209,8 @@ export async function enviar(conversationId: string, _prev: Estado, fd: FormData
   const texto = String(fd.get("mensaje") ?? "").trim();
   const adjuntos = leerAdjuntos(conv.id, fd);
   if (!adjuntos) return { ok: false, mensaje: "Hay un archivo que no corresponde a esta conversación." };
-  const fotos = adjuntos.filter((a) => a.tipo === "image");
+  // Fotos y videos salen igual: uno por mensaje, el texto como pie del primero en WhatsApp.
+  const fotos = adjuntos.filter((a) => a.tipo !== "audio");
   const audio = adjuntos.find((a) => a.tipo === "audio");
   const privado = fd.get("privado") === "1";
   const idem = String(fd.get("idem") ?? "") || undefined;
@@ -248,6 +272,9 @@ export async function enviar(conversationId: string, _prev: Estado, fd: FormData
 
       if (audio && !CANALES_AUDIO.includes(platform)) {
         return { ok: false, mensaje: "Los audios solo se pueden enviar por WhatsApp, Messenger e Instagram." };
+      }
+      if (fotos.some((a) => a.tipo === "video") && !CANALES_AUDIO.includes(platform)) {
+        return { ok: false, mensaje: "Los videos solo se pueden enviar por WhatsApp, Messenger e Instagram." };
       }
       if (audio && !AUDIO_DEL_CANAL[platform]?.includes(audio.ruta.split(".").pop()!)) {
         return { ok: false, mensaje: "Este navegador no puede preparar audios para este canal. Actualiza Chrome o Safari." };
@@ -422,7 +449,7 @@ async function guardarSaliente(
   return data?.id ?? null;
 }
 
-async function guardarAdjunto(admin: Admin, messageId: string, ruta: string, mime: string, tipo: "image" | "audio" = "image") {
+async function guardarAdjunto(admin: Admin, messageId: string, ruta: string, mime: string, tipo: TipoArchivo = "image") {
   const { count } = await admin.from("attachments").select("id", { count: "exact", head: true }).eq("message_id", messageId);
   if (count) return; // el webhook ya lo guardó
   await admin.from("attachments").insert({ message_id: messageId, type: tipo, mime_type: mime, storage_path: ruta });
@@ -455,6 +482,111 @@ export async function marcarLeida(conversationId: string) {
     // y en Meta deja de aparecer sin leer. Se hace siempre al abrir (aunque la IA ya lo haya atendido).
     after(() => markConversationRead(c.external_conversation_id, c.canal.zernio_account_id).catch((e) => console.error("leído", e)));
   }
+}
+
+// ---------------------------------------------------------------------
+// Varias conversaciones a la vez (selección en la bandeja)
+// ---------------------------------------------------------------------
+const MAX_SELECCION = 150;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const idsValidos = (ids: string[]) => [...new Set(ids)].filter((id) => UUID.test(id)).slice(0, MAX_SELECCION);
+
+export type ResultadoVarias = { ok: boolean; mensaje: string };
+
+/**
+ * Marca como leídas. Ventas: las suyas y las libres (las de otra persona siguen sin leer para ella).
+ * Administración: todas las elegidas.
+ */
+export async function marcarLeidasVarias(ids: string[]): Promise<ResultadoVarias> {
+  const usuario = await getUsuarioActual();
+  const lista = idsValidos(ids);
+  if (!lista.length) return { ok: false, mensaje: "No elegiste conversaciones." };
+  const sb = await createClient();
+  let q = sb.from("conversations").update({ unread_count: 0 }).in("id", lista).gt("unread_count", 0);
+  if (usuario.rol !== "admin") q = q.or(`assigned_to.is.null,assigned_to.eq.${usuario.id}`);
+  const { data, error } = await q.select("id, kind, external_conversation_id, canal:channel_accounts(zernio_account_id)").returns<
+    { id: string; kind: string; external_conversation_id: string; canal: { zernio_account_id: string } }[]
+  >();
+  if (error) return { ok: false, mensaje: "No se pudieron marcar. Intenta de nuevo." };
+  // Como al abrirlas: en Messenger e Instagram el cliente ve su mensaje como visto.
+  const dms = (data ?? []).filter((c) => c.kind === "dm");
+  if (dms.length) {
+    after(async () => {
+      for (const c of dms) await markConversationRead(c.external_conversation_id, c.canal.zernio_account_id).catch(() => null);
+    });
+  }
+  refresh();
+  const n = data?.length ?? 0;
+  const saltadas = usuario.rol !== "admin" && n < lista.length ? " Las que atiende otra persona siguen sin leer para ella." : "";
+  return { ok: true, mensaje: n === 1 ? "1 conversación marcada como leída." + saltadas : `${n} conversaciones marcadas como leídas.${saltadas}` };
+}
+
+/**
+ * Asigna varias. Administración: a cualquier persona del equipo (o las deja sin asignar).
+ * Ventas: solo se las toma ella, y solo las libres que no atiende la IA (igual que "Tomar").
+ */
+export async function asignarVarias(ids: string[], perfilId: string | null): Promise<ResultadoVarias> {
+  const usuario = await getUsuarioActual();
+  const lista = idsValidos(ids);
+  if (!lista.length) return { ok: false, mensaje: "No elegiste conversaciones." };
+  if (perfilId !== null && !UUID.test(perfilId)) return { ok: false, mensaje: "Persona no válida." };
+  const esAdmin = usuario.rol === "admin";
+  if (!esAdmin && perfilId !== usuario.id) return { ok: false, mensaje: "Solo administración asigna a otra persona." };
+
+  const sb = await createClient();
+  if (perfilId) {
+    const { data: perfil } = await sb.from("profiles").select("id").eq("id", perfilId).eq("active", true).maybeSingle();
+    if (!perfil) return { ok: false, mensaje: "Esa persona no está activa en el equipo." };
+  }
+  let q = sb.from("conversations").update({ assigned_to: perfilId }).in("id", lista);
+  if (!esAdmin) q = q.is("assigned_to", null).eq("ai_attending", false);
+  const { data, error } = await q.select("id");
+  if (error) return { ok: false, mensaje: "No se pudieron asignar. Intenta de nuevo." };
+  const hechas = (data ?? []).map((c) => c.id);
+  if (perfilId && hechas.length) {
+    await sb
+      .from("ai_handoffs")
+      .update({ taken_by: perfilId, taken_at: new Date().toISOString() })
+      .in("conversation_id", hechas)
+      .is("taken_by", null);
+  }
+  refresh();
+  const n = hechas.length;
+  const faltan = lista.length - n;
+  const base = perfilId === null ? `${n} sin asignar.` : n === 1 ? "1 conversación asignada." : `${n} conversaciones asignadas.`;
+  return {
+    ok: n > 0,
+    mensaje: faltan && !esAdmin ? `${base} ${faltan} no se pudieron tomar: ya las atiende alguien o la IA.` : base,
+  };
+}
+
+/**
+ * (Administración) Borra conversaciones del CRM con sus mensajes y archivos. No borra nada en
+ * WhatsApp, Facebook ni Instagram: si el cliente vuelve a escribir, aparece como chat nuevo.
+ */
+export async function eliminarVarias(ids: string[]): Promise<ResultadoVarias> {
+  await requireAdmin();
+  const lista = idsValidos(ids);
+  if (!lista.length) return { ok: false, mensaje: "No elegiste conversaciones." };
+  const admin = createAdminClient();
+  // Archivos guardados de esos chats (se borran después de las filas).
+  const { data: archivos } = await admin
+    .from("attachments")
+    .select("storage_path, mensaje:messages!inner(conversation_id)")
+    .in("mensaje.conversation_id", lista)
+    .not("storage_path", "is", null)
+    .returns<{ storage_path: string }[]>();
+  const { data, error } = await admin.from("conversations").delete().in("id", lista).select("id");
+  if (error) return { ok: false, mensaje: "No se pudieron eliminar. Intenta de nuevo." };
+  const rutas = (archivos ?? []).map((a) => a.storage_path);
+  if (rutas.length) {
+    after(async () => {
+      for (let i = 0; i < rutas.length; i += 100) await admin.storage.from("attachments").remove(rutas.slice(i, i + 100));
+    });
+  }
+  refresh();
+  const n = data?.length ?? 0;
+  return { ok: true, mensaje: n === 1 ? "1 conversación eliminada." : `${n} conversaciones eliminadas.` };
 }
 
 /** Mientras alguien escribe o graba: "escribiendo…" para el cliente (en WhatsApp además marca leído). */

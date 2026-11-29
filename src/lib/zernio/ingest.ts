@@ -287,7 +287,8 @@ async function handleMessage(e: MessageEvent): Promise<ProcessResult> {
   const zernioAccountId = e.account?.accountId ?? e.account?.id;
   if (!zernioAccountId) throw new Error("Evento sin accountId");
   const chId = await channelAccountId(zernioAccountId);
-  if (!chId) throw new Error(`Cuenta ${zernioAccountId} no está en Zernio`);
+  // Cuenta de otro perfil de Zernio (otro negocio con su propio CRM): no es de este CRM.
+  if (!chId) return { status: "ignored", detail: `cuenta ${zernioAccountId} de otro perfil` };
 
   const externalConvId = e.conversation?.id ?? m.conversationId;
   const inbound = m.direction === "incoming";
@@ -391,9 +392,12 @@ async function handleComment(e: CommentEvent): Promise<ProcessResult> {
   const zernioAccountId = e.account?.accountId ?? e.account?.id;
   if (!zernioAccountId) throw new Error("Evento sin accountId");
   const chId = await channelAccountId(zernioAccountId);
-  if (!chId) throw new Error(`Cuenta ${zernioAccountId} no está en Zernio`);
+  // Cuenta de otro perfil de Zernio (otro negocio con su propio CRM): no es de este CRM.
+  if (!chId) return { status: "ignored", detail: `cuenta ${zernioAccountId} de otro perfil` };
 
-  const postId = e.post?.id ?? c.postId ?? e.post?.platformPostId ?? c.platformPostId ?? "sin-post";
+  // Facebook manda el id de Zernio vacío (""): se usa el de la plataforma. Con "??" el vacío pasaba
+  // y todos los comentarios de una persona quedaban en un solo hilo sin publicación (no se podían responder).
+  const postId = e.post?.id || c.postId || e.post?.platformPostId || c.platformPostId || "sin-post";
 
   let conversationId: string;
   if (c.author?.isOwnAccount) {
