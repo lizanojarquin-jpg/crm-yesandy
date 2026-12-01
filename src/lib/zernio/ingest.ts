@@ -13,6 +13,7 @@ import { responderConIA } from "@/lib/ia/asesora";
 import { avisarMensajeNuevo } from "@/lib/push";
 import { transcribirAudiosDeMensaje } from "@/lib/ia/transcribir";
 import { completarMensaje, extrasDe, guardarAnuncio, guardarExtras, type MetadataWebhook } from "./extras";
+import { completarPublicacion } from "./publicacion";
 
 type Platform = Database["public"]["Enums"]["channel_platform"];
 type AttachmentType = Database["public"]["Enums"]["attachment_type"];
@@ -437,6 +438,8 @@ async function handleComment(e: CommentEvent): Promise<ProcessResult> {
     createdAt: c.createdAt,
   });
   if (messageId && !c.author?.isOwnAccount) {
+    // Primero la publicación (texto y portada), para que el chat ya la muestre al abrir el aviso.
+    await completarPublicacion(conversationId).catch((err) => console.error("publicación", conversationId, err));
     await avisarMensajeNuevo(conversationId, c.text ?? null, 0).catch((err) => console.error("aviso", err));
   }
   return messageId ? { status: "ok" } : { status: "duplicate" };

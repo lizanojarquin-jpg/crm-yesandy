@@ -488,6 +488,7 @@ export type Database = {
           last_message_at: string | null
           last_message_preview: string | null
           post_permalink: string | null
+          post_preview: Json | null
           status: Database["public"]["Enums"]["conversation_status"]
           unread_count: number
           updated_at: string
@@ -509,6 +510,7 @@ export type Database = {
           last_message_at?: string | null
           last_message_preview?: string | null
           post_permalink?: string | null
+          post_preview?: Json | null
           status?: Database["public"]["Enums"]["conversation_status"]
           unread_count?: number
           updated_at?: string
@@ -530,6 +532,7 @@ export type Database = {
           last_message_at?: string | null
           last_message_preview?: string | null
           post_permalink?: string | null
+          post_preview?: Json | null
           status?: Database["public"]["Enums"]["conversation_status"]
           unread_count?: number
           updated_at?: string

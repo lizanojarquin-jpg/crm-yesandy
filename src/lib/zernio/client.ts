@@ -267,6 +267,39 @@ export async function replyToComment(
   return { commentId: r.data.commentId };
 }
 
+export type ZernioPost = {
+  id?: string;
+  permalink?: string | null;
+  text?: string | null;
+  thumbnailUrl?: string | null;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  createdAt?: string | null;
+};
+
+/** Datos de la publicación (texto, portada, enlace). Sirve también para anuncios (publicaciones ocultas). */
+export async function getPost(postId: string, accountId: string): Promise<ZernioPost | null> {
+  const r = await zernio<{ post?: ZernioPost | null }>(`/inbox/comments/${encodeURIComponent(postId)}`, {
+    query: { accountId, limit: 1 },
+  });
+  return r.post ?? null;
+}
+
+export type ZernioPostListado = {
+  id: string;
+  content?: string | null;
+  permalink?: string | null;
+  picture?: string | null;
+  createdTime?: string | null;
+};
+
+/** Publicaciones de la cuenta con comentarios, de la más nueva a la más vieja (no incluye anuncios ocultos). */
+export async function listPosts(accountId: string, cursor?: string) {
+  return zernio<{ data: ZernioPostListado[]; pagination?: { hasMore?: boolean; nextCursor?: string | null } }>("/inbox/comments", {
+    query: { accountId, limit: 100, ...(cursor ? { cursor } : {}) },
+  });
+}
+
 /** Respuesta privada (mensaje directo) a un comentario. Solo Facebook e Instagram, una vez por comentario, hasta 7 días. */
 export async function privateReplyToComment(
   postId: string,

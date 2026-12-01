@@ -18,6 +18,7 @@ import { Mensajes } from "../../_bandeja/conversacion/mensajes";
 import { Composer } from "../../_bandeja/conversacion/composer";
 import { Ficha } from "../../_bandeja/conversacion/ficha";
 import { MarcarLeida } from "../../_bandeja/conversacion/marcar-leida";
+import { PublicacionDelComentario } from "../../_bandeja/conversacion/publicacion";
 
 export const metadata = { title: "Conversación · CRM Yesandy" };
 // Un grupo de 10 fotos tarda unos 12 s (a veces 30 s si WhatsApp va lento).
@@ -126,7 +127,10 @@ export default async function ConversacionPage({
 
   const cuerpo = (
     <>
-      {esComentario && enlacePublicacion && (
+      {esComentario && conv.publicacion && (
+        <PublicacionDelComentario p={conv.publicacion} enlace={enlacePublicacion} canal={canal.texto} />
+      )}
+      {esComentario && !conv.publicacion && enlacePublicacion && (
         <a
           href={enlacePublicacion}
           target="_blank"

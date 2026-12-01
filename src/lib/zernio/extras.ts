@@ -103,12 +103,20 @@ export function anuncioDe(meta: MetadataWebhook): Anuncio | null {
 async function guardarMiniatura(a: Anuncio): Promise<string | null> {
   if (!a.imagen_original) return null;
   const nombre = (a.id ?? a.imagen_original).replace(/[^\w-]/g, "").slice(-60) || "sin-id";
-  const ruta = `anuncios/${nombre}.jpg`;
+  return copiarImagen(a.imagen_original, "anuncios", nombre);
+}
+
+/**
+ * Copia una imagen de Facebook, Instagram o TikTok al bucket "attachments" (sus enlaces caducan
+ * en unos días). Si ya estaba, no la baja de nuevo. Devuelve la ruta o null.
+ */
+export async function copiarImagen(origen: string, carpeta: string, nombre: string): Promise<string | null> {
+  const ruta = `${carpeta}/${nombre}.jpg`;
   const sb = createAdminClient().storage.from("attachments");
-  const { data: ya } = await sb.list("anuncios", { search: `${nombre}.jpg`, limit: 1 });
+  const { data: ya } = await sb.list(carpeta, { search: `${nombre}.jpg`, limit: 1 });
   if (ya?.some((f) => f.name === `${nombre}.jpg`)) return ruta;
   try {
-    const r = await fetch(a.imagen_original, { signal: AbortSignal.timeout(8000) });
+    const r = await fetch(origen, { signal: AbortSignal.timeout(8000) });
     const tipo = r.headers.get("content-type") ?? "";
     if (!r.ok || !tipo.startsWith("image/")) return null;
     const bytes = new Uint8Array(await r.arrayBuffer());

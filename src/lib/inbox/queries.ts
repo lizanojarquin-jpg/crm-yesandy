@@ -84,16 +84,31 @@ export async function obtenerConversacion(id: string) {
   const { data, error } = await sb
     .from("conversations")
     .select(
-      "id, kind, status, unread_count, assigned_to, ai_mode, ai_attending, external_conversation_id, external_post_id, post_permalink, last_inbound_at, contact_id, " +
+      "id, kind, status, unread_count, assigned_to, ai_mode, ai_attending, external_conversation_id, external_post_id, post_permalink, post_preview, last_inbound_at, contact_id, " +
         "contacto:contacts(id, name, phone, stage, stage_pending_review, notes, follow_up_at, loss_reason, contact_identities(platform, handle)), " +
         "canal:channel_accounts(platform, display_name, zernio_account_id)",
     )
     .eq("id", id)
     .maybeSingle()
-    .returns<ConversacionDetalle | null>();
+    .returns<(Omit<ConversacionDetalle, "publicacion"> & { post_preview: PublicacionGuardada | null }) | null>();
   if (error) throw error;
-  return data;
+  if (!data) return null;
+  const { post_preview: p, ...conv } = data;
+  let publicacion: ConversacionDetalle["publicacion"] = null;
+  if (p && conv.kind === "comment") {
+    const { data: firmada } = p.imagen ? await sb.storage.from("attachments").createSignedUrl(p.imagen, 60 * 60) : { data: null };
+    publicacion = { texto: p.texto, imagen: firmada?.signedUrl ?? null, tipo: p.tipo, enlace: p.enlace, fecha: p.fecha };
+  }
+  return { ...conv, publicacion } as ConversacionDetalle;
 }
+
+type PublicacionGuardada = {
+  texto: string | null;
+  imagen: string | null;
+  tipo: "image" | "video" | "carousel" | "live" | "link" | null;
+  enlace: string | null;
+  fecha: string | null;
+};
 
 export type ConversacionDetalle = {
   id: string;
@@ -104,6 +119,8 @@ export type ConversacionDetalle = {
   external_conversation_id: string;
   external_post_id: string | null;
   post_permalink: string | null;
+  /** Publicación del comentario, con la portada ya firmada (solo hilos de comentarios). */
+  publicacion: PublicacionGuardada | null;
   last_inbound_at: string | null;
   ai_mode: "on" | "off" | "handoff";
   ai_attending: boolean;
