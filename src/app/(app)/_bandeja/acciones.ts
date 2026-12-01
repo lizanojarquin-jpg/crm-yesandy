@@ -118,6 +118,10 @@ function explicar(e: unknown): string {
     if (t.includes("131053") || t.includes("131052")) {
       return "WhatsApp no aceptó el archivo (formato no compatible). Si es un video, prueba grabándolo con el botón de video del CRM.";
     }
+    // Meta: el chat lo controla otra app (Bandeja de Meta u otra) y la página no tiene app predeterminada.
+    if (t.includes("2018300") || t.includes("another receiver") || t.includes("take_thread_control")) {
+      return "Meta no deja responder este chat desde el CRM: otra app de Meta tiene el control de la conversación. Por ahora respóndelo desde Meta Business Suite. Para que no vuelva a pasar, el administrador debe poner a Zernio como app predeterminada en el enrutamiento de conversaciones de la página.";
+    }
     if (e.status === 429) return "Demasiados mensajes seguidos. Espera un momento y vuelve a intentar.";
     if (t.includes("message_allowance_exceeded")) return "Se agotaron los mensajes del plan de Zernio de este mes.";
     return `No se pudo enviar. ${e.message}`;
