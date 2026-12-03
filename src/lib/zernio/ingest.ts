@@ -14,6 +14,7 @@ import { avisarMensajeNuevo } from "@/lib/push";
 import { transcribirAudiosDeMensaje } from "@/lib/ia/transcribir";
 import { completarMensaje, extrasDe, guardarAnuncio, guardarExtras, type MetadataWebhook } from "./extras";
 import { completarPublicacion } from "./publicacion";
+import { rescatarFotoFallida } from "@/lib/ia/foto-catalogo";
 
 type Platform = Database["public"]["Enums"]["channel_platform"];
 type AttachmentType = Database["public"]["Enums"]["attachment_type"];
@@ -240,6 +241,8 @@ type MessageEvent = {
     attachments?: ZernioAttachment[];
     sender?: { id: string; name?: string | null; username?: string | null; phoneNumber?: string | null };
     sentAt?: string | null;
+    /** En message.failed: el motivo que da la plataforma (p. ej. 131053 "Media upload error"). */
+    deliveryError?: { code?: number | string | null; title?: string | null; details?: string | null; message?: string | null } | null;
   };
   conversation?: { id?: string; participantId?: string | null; participantName?: string | null; participantUsername?: string | null } | null;
   account?: { accountId?: string; id?: string } | null;
@@ -366,13 +369,24 @@ async function handleDelivery(e: MessageEvent): Promise<ProcessResult> {
   if (!ids.length) return { status: "ignored", detail: "sin id de mensaje" };
   const status: DeliveryStatus =
     e.event === "message.read" ? "read" : e.event === "message.failed" ? "failed" : "delivered";
+  const fallo = e.message?.deliveryError;
+  const motivo =
+    status === "failed" && fallo
+      ? [fallo.code, fallo.title ?? fallo.message, fallo.details].filter(Boolean).join(" · ").slice(0, 500) || null
+      : null;
   const { data } = await db()
     .from("messages")
-    .update({ delivery_status: status })
+    .update({ delivery_status: status, ...(motivo ? { error_message: motivo } : {}) })
     .in("external_message_id", ids)
     .neq("delivery_status", "read") // no retroceder de "leído" a "entregado"
     .select("id");
-  if (data?.length) return { status: "ok" };
+  if (data?.length) {
+    // Foto de la IA que WhatsApp no pudo bajar: el cliente recibe igual el nombre y el enlace.
+    if (status === "failed") {
+      for (const m of data) await rescatarFotoFallida(m.id).catch((err) => console.error("rescate foto", m.id, err));
+    }
+    return { status: "ok" };
+  }
 
   // Lo que se envía desde Meta Business Suite o las apps a veces solo llega como
   // "entregado"/"leído". Si el aviso trae el mensaje completo, se guarda igual.

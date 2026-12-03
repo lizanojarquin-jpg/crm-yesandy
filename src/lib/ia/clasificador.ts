@@ -71,7 +71,7 @@ export function clasificarContenido(p: { actual: Etapa; historial: string; deCli
   ];
   return completarJSON<Clasificacion>({
     model: MODELO(),
-    respaldo: ["google/gemini-2.5-flash"],
+    respaldo: ["google/gemini-3.1-flash-lite"],
     nombre: "clasificacion_etapa",
     schema: SCHEMA,
     messages: [

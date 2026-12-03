@@ -87,6 +87,8 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | App instalable, avisos al celular con vibración, revisión de seguridad | d6972b9, 45e56f7 |
 | Entrenar la IA: práctica, reglas, correcciones e información del negocio | 60424e2 |
 | Separación por perfil de Zernio: cuentas y webhook de cada CRM | b43b0d8, 7e9df52 |
+| Fotos de productos de la IA servidas desde el bucket público `catalogo` (migración `20261203010000`, script `copiar-fotos-catalogo.mts`); si WhatsApp rechaza una foto, se manda nombre y enlace como texto; el motivo del fallo queda en el mensaje | (ver git log, 3-dic) |
+| Modelos de IA nuevos tras el retiro de `gemini-2.5-flash` en OpenRouter | (ver git log, 3-dic) |
 
 ---
 
@@ -97,6 +99,9 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 - **WhatsApp en coexistencia no manda "visto"** por la API: el estado de leído lo maneja la app del celular. "Escribiendo" sí marca leído.
 - **Las fotos de Facebook e Instagram caducan en unos días:** copiarlas al almacenamiento propio.
 - **Videos:** 16 MB en WhatsApp y 25 MB en Messenger e Instagram. TikTok no recibe videos por mensaje.
+- **OpenRouter retira modelos** (p. ej. `google/gemini-2.5-flash`, dic-2026, da 404) y sin saldo responde 402 aunque la clave tenga límite semanal libre. Si "falla la IA": revisar saldo en openrouter.ai/settings/credits y que los modelos del código sigan en openrouter.ai/models.
+- **Un anuncio puede traer varias fotos con el mismo id** (creatividad dinámica). Si la miniatura se guarda por id de anuncio, todos los chats muestran la primera foto que llegó. Guardarla por foto (TicoMall 58530b6, `guardarMiniatura` en `extras.ts`) y corregir lo viejo con `scripts/corregir-fotos-anuncios.mts`.
+- **WhatsApp no logra bajar fotos de tiendas en hosting compartido** (Hostinger): error 131053 «Media upload error… did not respond back in time». El fallo llega después por webhook (message.failed), así que el envío parece bueno. Enviar las fotos desde Supabase Storage y tener respaldo en texto.
 - **Instagram en vivo** no da imagen ni texto de la transmisión. A veces TikTok bloquea la descarga de la portada (403).
 - **Respuestas desde la app de Meta Business Suite** pueden quitarle el control del chat a Zernio. Con el paso 6 hecho, Zernio lo recupera solo.
 - **PowerShell en esta PC:** usar `npx.cmd`. No editar código con `Get-Content`/`Set-Content`, porque rompe las tildes.
@@ -110,10 +115,14 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 |---|---|---|
 | Todo hasta 19a0ddc (28-nov) | ✅ | ✅ (vino en la copia) |
 | Webhook filtrado por perfil (7e9df52) | ✅ | ✅ (se montó así) |
-| Aviso de Meta en español (40a407b) | ✅ | ⏳ pendiente |
-| Vista previa de la publicación (b12de9d) | ✅ | ⏳ pendiente (código, migración y script) |
+| Aviso de Meta en español (40a407b) | ✅ | ✅ 1-dic |
+| Vista previa de la publicación (b12de9d) | ✅ | ✅ 1-dic (código, migración y script) |
 | Enrutamiento de Meta: Zernio predeterminado (paso 6) | ✅ 1-dic | ⏳ pendiente (lo hace Allan como la página de TicoMall) |
 | IA toma el control de los chats que el equipo puso al día (TicoMall 18a4134) | ⏳ evaluar | ✅ |
 | Etiquetas para separar y dar seguimiento (TicoMall a971d34) | ⏳ evaluar | ✅ |
+| Foto real del anuncio cuando un anuncio trae varias fotos (TicoMall 58530b6) | ⏳ pendiente (traer el cambio y correr el script) | ✅ |
+| Fotos de la IA desde el bucket `catalogo` y respaldo en texto (3-dic) | ✅ | ⏳ pendiente (revisar si sus fotos de /catalogo-foto también fallan) |
+| La IA encuentra un jean por su código (26-13315A) además del nombre (TicoMall ad6eb1b) | ⏳ pendiente | ✅ |
+| Instrucciones de la IA con el estilo del dueño: ejemplos reales de sus respuestas, contesta el dato primero (TicoMall ad6eb1b). Para cada cliente nuevo: revisar sus chats contestados a mano y sacar de ahí los ejemplos | ⏳ hacer con los chats de Yesandy | ✅ |
 
 Las dos últimas nacieron en TicoMall. Si sirven para todos, conviene traerlas a esta base.

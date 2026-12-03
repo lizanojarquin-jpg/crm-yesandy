@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 // Transcribe las notas de voz (WhatsApp manda OGG/Opus) para que el equipo y la IA las puedan leer.
 const MODELO = process.env.OPENROUTER_MODEL_AUDIO || "google/gemini-2.5-flash-lite";
-const RESPALDO = ["google/gemini-2.5-flash"];
+const RESPALDO = ["google/gemini-3.1-flash-lite"];
 const MAX_BYTES = 8 * 1024 * 1024; // ~8 MB: varios minutos de nota de voz
 
 const FORMATO: Record<string, string> = {

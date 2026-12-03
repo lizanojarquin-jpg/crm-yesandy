@@ -4,12 +4,14 @@ import { markConversationRead, sendInboxMessage, vistoYEscribiendo } from "@/lib
 import { chatConHerramientas, type Herramienta, type MensajeChat, type Parte } from "./openrouter";
 import { buscarProductos, CATEGORIAS, productosActivos, type Producto } from "./catalogo";
 import { avisarFallaIA, avisarTraspaso } from "@/lib/push";
+import { fotoParaEnviar } from "./foto-catalogo";
 
 // Asesora IA (Fase 6): contesta primero en los mensajes directos como asesora, no como
 // vendedora. Propone prendas del catálogo y pasa a una persona para talla, color y precio.
 
-const MODELO = process.env.OPENROUTER_MODEL_ASESORA || "google/gemini-2.5-flash";
-const RESPALDO = ["openai/gpt-4.1-mini"];
+// google/gemini-2.5-flash fue retirado de OpenRouter (dic-2026): da 404.
+const MODELO = process.env.OPENROUTER_MODEL_ASESORA || "google/gemini-3-flash-preview";
+const RESPALDO = ["openai/gpt-4.1-mini", "google/gemini-3.1-flash-lite"];
 const ESPERA_MS = 8_000; // los clientes suelen mandar varios mensajes seguidos
 const RESPONDER_A_LOS_MS = 30_000; // pedido de Allan (23-nov): responder ~30 s después, para darle aire al cliente
 const ESCRIBIENDO_MS = 7_000; // "escribiendo…" antes de que salga la respuesta
@@ -700,15 +702,17 @@ export async function enviarRespuesta(conv: Conv, runId: string, d: Decision) {
       return false;
     }
   };
+  // Las fotos salen de nuestra copia (bucket "catalogo"): de la tienda, WhatsApp no alcanzaba a bajarlas.
+  const fotos = await Promise.all(d.productos.map((p) => fotoParaEnviar(p.image_url!)));
   if (conv.canal.platform === "whatsapp") {
     // WhatsApp: foto con el nombre y el enlace al pie; si la foto falla, va el texto solo.
-    for (const p of d.productos) {
+    for (const [i, p] of d.productos.entries()) {
       const texto = `${p.name}\n${p.product_url}`;
-      if (!(await foto(texto, p.image_url!))) await enviar(texto);
+      if (!(await foto(texto, fotos[i]))) await enviar(texto);
     }
   } else {
     // Messenger e Instagram no llevan texto en la foto: fotos y después los enlaces (siempre).
-    for (const p of d.productos) await foto(null, p.image_url!);
+    for (const url of fotos) await foto(null, url);
     await enviar(d.productos.map((p) => `• ${p.name}\n${p.product_url}`).join("\n"));
   }
 }
