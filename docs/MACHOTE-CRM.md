@@ -69,6 +69,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Comentarios de Facebook que no se podían responder: Facebook manda vacío el id de la publicación. Script `reparar-comentarios.mts` | 19a0ddc |
 | Enlace directo al comentario en la red social | 19a0ddc |
 | **Vista previa de la publicación** arriba del chat (portada, texto y fecha). Migración `20261201010000`, script `completar-publicaciones.mts` | b12de9d |
+| Aviso claro cuando un comentario no se puede responder (publicación borrada o sin acceso, error 100/33; comentarios cerrados; conexión vieja) y cada falla queda en los registros de Vercel ("enviar falló") | (ver git log, 3-dic) |
 
 ### Bandeja y equipo
 | Qué hace | Commit |
@@ -89,6 +90,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Separación por perfil de Zernio: cuentas y webhook de cada CRM | b43b0d8, 7e9df52 |
 | Fotos de productos de la IA servidas desde el bucket público `catalogo` (migración `20261203010000`, script `copiar-fotos-catalogo.mts`); si WhatsApp rechaza una foto, se manda nombre y enlace como texto; el motivo del fallo queda en el mensaje | (ver git log, 3-dic) |
 | Modelos de IA nuevos tras el retiro de `gemini-2.5-flash` en OpenRouter | (ver git log, 3-dic) |
+| **CRM lento:** el tiempo real ya no recarga con cada cambio. Mensaje nuevo del chat abierto: al instante; lo demás, un refresco cada 10 s; los ✓✓ no recargan (`tiempo-real.tsx`) | (ver git log, 3-dic) |
 
 ---
 
@@ -102,6 +104,8 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 - **OpenRouter retira modelos** (p. ej. `google/gemini-2.5-flash`, dic-2026, da 404) y sin saldo responde 402 aunque la clave tenga límite semanal libre. Si "falla la IA": revisar saldo en openrouter.ai/settings/credits y que los modelos del código sigan en openrouter.ai/models.
 - **Un anuncio puede traer varias fotos con el mismo id** (creatividad dinámica). Si la miniatura se guarda por id de anuncio, todos los chats muestran la primera foto que llegó. Guardarla por foto (TicoMall 58530b6, `guardarMiniatura` en `extras.ts`) y corregir lo viejo con `scripts/corregir-fotos-anuncios.mts`.
 - **WhatsApp no logra bajar fotos de tiendas en hosting compartido** (Hostinger): error 131053 «Media upload error… did not respond back in time». El fallo llega después por webhook (message.failed), así que el envío parece bueno. Enviar las fotos desde Supabase Storage y tener respaldo en texto.
+- **Tiempo real que recarga con cada cambio:** con la IA activa son cientos de mensajes y estados de entrega por hora. Yesandy llegó a 4.600 recargas en 30 min desde 5 o 6 celulares y todo se puso lento. Escuchar solo mensajes nuevos y juntar los refrescos (ver `tiempo-real.tsx`). Para medirlo: `npx.cmd vercel@latest logs requests --since 1h --json` y contar los `.rsc`.
+- **Comentario de Facebook con error 100, subcódigo 33:** la publicación se borró o es de otra página o anuncio; no se puede leer ni responder desde la API. Se responde desde Meta Business Suite.
 - **Instagram en vivo** no da imagen ni texto de la transmisión. A veces TikTok bloquea la descarga de la portada (403).
 - **Respuestas desde la app de Meta Business Suite** pueden quitarle el control del chat a Zernio. Con el paso 6 hecho, Zernio lo recupera solo.
 - **PowerShell en esta PC:** usar `npx.cmd`. No editar código con `Get-Content`/`Set-Content`, porque rompe las tildes.
@@ -122,6 +126,8 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Etiquetas para separar y dar seguimiento (TicoMall a971d34) | ⏳ evaluar | ✅ |
 | Foto real del anuncio cuando un anuncio trae varias fotos (TicoMall 58530b6) | ⏳ pendiente (traer el cambio y correr el script) | ✅ |
 | Fotos de la IA desde el bucket `catalogo` y respaldo en texto (3-dic) | ✅ | ⏳ pendiente (revisar si sus fotos de /catalogo-foto también fallan) |
+| CRM más rápido: tiempo real sin recargas de más (3-dic) | ✅ | ⏳ pendiente (mismo cambio en `tiempo-real.tsx` y `shell.tsx`) |
+| Avisos claros al fallar la respuesta a un comentario (3-dic) | ✅ | ⏳ pendiente |
 | La IA encuentra un jean por su código (26-13315A) además del nombre (TicoMall ad6eb1b) | ⏳ pendiente | ✅ |
 | Instrucciones de la IA con el estilo del dueño: ejemplos reales de sus respuestas, contesta el dato primero (TicoMall ad6eb1b). Para cada cliente nuevo: revisar sus chats contestados a mano y sacar de ahí los ejemplos | ⏳ hacer con los chats de Yesandy | ✅ |
 

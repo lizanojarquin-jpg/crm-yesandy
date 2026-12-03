@@ -122,9 +122,24 @@ function explicar(e: unknown): string {
     if (t.includes("2018300") || t.includes("another receiver") || t.includes("take_thread_control")) {
       return "Meta no deja responder este chat desde el CRM: otra app de Meta tiene el control de la conversación. Por ahora respóndelo desde Meta Business Suite. Para que no vuelva a pasar, el administrador debe poner a Zernio como app predeterminada en el enrutamiento de conversaciones de la página.";
     }
+    // Facebook: la publicación se borró o el CRM no tiene acceso (otra página, anuncio de otra cuenta).
+    if (t.includes('"code":100') && t.includes('"error_subcode":33')) {
+      return "Facebook no deja responder este comentario desde el CRM: la publicación ya no existe o es de una página o anuncio al que el CRM no tiene acceso. Respóndelo desde Meta Business Suite.";
+    }
     if (e.status === 429) return "Demasiados mensajes seguidos. Espera un momento y vuelve a intentar.";
     if (t.includes("message_allowance_exceeded")) return "Se agotaron los mensajes del plan de Zernio de este mes.";
-    return `No se pudo enviar. ${e.message}`;
+    if (t.includes("PLATFORM_LIMITATION")) {
+      return "La red social no deja responder esto desde el CRM con la conexión actual. El administrador debe volver a conectar la cuenta en Configuración.";
+    }
+    if (t.includes("platform_api_error") && e.status === 422) {
+      return "La red social rechazó la respuesta: el comentario se borró, los comentarios están cerrados o la publicación es muy vieja.";
+    }
+    if (t.includes("platform_api_error") && e.status === 403) {
+      return "La red social no deja que la cuenta del negocio comente en esta publicación. Respóndelo desde la app.";
+    }
+    // Lo que diga la plataforma, para poder averiguar qué pasó.
+    const detalle = (e.body as { platformError?: { message?: string } } | null)?.platformError?.message;
+    return `No se pudo enviar. ${detalle ?? e.message}`;
   }
   return e instanceof Error ? `No se pudo enviar. ${e.message}` : "No se pudo enviar.";
 }
@@ -342,6 +357,8 @@ export async function enviar(conversationId: string, _prev: Estado, fd: FormData
     }
   } catch (e) {
     const falla = explicar(e);
+    // Queda en los registros de Vercel para revisar después qué rechazó la plataforma.
+    console.error("enviar falló", { conversacion: conv.id, tipo: conv.kind, canal: platform, status: (e as ZernioError).status, cuerpo: (e as ZernioError).body ?? String(e) });
     if (fotos.length > 1 && enviadas > 0) {
       refresh();
       return {

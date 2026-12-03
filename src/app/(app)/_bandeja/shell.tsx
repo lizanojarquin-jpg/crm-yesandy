@@ -24,7 +24,7 @@ export function BandejaShell({
 }) {
   return (
     <div className="lg:grid lg:h-dvh lg:grid-cols-[340px_minmax(0,1fr)]">
-      <TiempoReal />
+      <TiempoReal abierta={activeId} />
       <section className={`${activeId ? "hidden lg:flex" : "flex"} min-h-0 flex-col lg:border-r lg:border-border lg:bg-surface`}>
         <ListaConversaciones filtros={filtros} activeId={activeId} usuarioId={usuarioId} ruta={ruta} esAdmin={esAdmin} />
       </section>
