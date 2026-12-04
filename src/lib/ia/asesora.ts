@@ -10,8 +10,14 @@ import { fotoParaEnviar } from "./foto-catalogo";
 // vendedora. Propone prendas del catálogo y pasa a una persona para talla, color y precio.
 
 // google/gemini-2.5-flash fue retirado de OpenRouter (dic-2026): da 404.
-const MODELO = process.env.OPENROUTER_MODEL_ASESORA || "google/gemini-3-flash-preview";
+const modeloAsesora = () => process.env.OPENROUTER_MODEL_ASESORA || "google/gemini-3-flash-preview";
 const RESPALDO = ["openai/gpt-4.1-mini", "google/gemini-3.1-flash-lite"];
+// Modelo gratis que se prueba primero (dic-2026). "ninguno" lo apaga. Gemma 4 gratis casi siempre
+// está saturado; Nemotron contesta bien pero tarda unos 8 s por vuelta.
+const modeloGratis = () => {
+  const v = process.env.OPENROUTER_MODEL_GRATIS ?? "nvidia/nemotron-3.5-super-vl:free";
+  return v && v !== "ninguno" ? v : null;
+};
 const ESPERA_MS = 8_000; // los clientes suelen mandar varios mensajes seguidos
 const RESPONDER_A_LOS_MS = 30_000; // pedido de Allan (23-nov): responder ~30 s después, para darle aire al cliente
 const ESCRIBIENDO_MS = 7_000; // "escribiendo…" antes de que salga la respuesta
@@ -106,9 +112,13 @@ export async function leerLecciones(incluirPropuestas = false): Promise<Leccion[
   return (data ?? []) as Leccion[];
 }
 
+/**
+ * Instrucciones en dos partes: `fijo` es igual en todas las conversaciones (Gemini lo guarda en
+ * caché y lo cobra a una décima parte); `variable` cambia con el canal, el cliente y la hora.
+ */
 function instrucciones(c: { canal: string; nombre: string | null; etapa: string; conocimiento: string; lecciones: Leccion[]; ahora: Date }) {
   const t = estadoTienda(c.ahora);
-  return `Eres la asistente virtual de Almacén Yesandy, una tienda en San Rafael de Heredia, Costa Rica. Atiendes a clientes por ${c.canal}. Vendemos ropa para toda la familia (dama, caballero, niños y navideña), calzado, artículos para el hogar y fragancias.
+  const fijo = `Eres la asistente virtual de Almacén Yesandy, una tienda en San Rafael de Heredia, Costa Rica. Atiendes a clientes por mensajes directos (el canal se indica al final). Vendemos ropa para toda la familia (dama, caballero, niños y navideña), calzado, artículos para el hogar y fragancias.
 
 Tu papel es de asesora, no de vendedora: ayudas al cliente a encontrar lo que necesita y dejas todo listo para que una asesora del equipo le confirme talla, color, disponibilidad y precio.
 
@@ -142,7 +152,7 @@ CUÁNDO PASAS A UNA ASESORA (pasar_a_vendedora = true)
 - Manda un video o algo que no entiendes, o pide hablar con una persona.
 - No sabes la respuesta.
 Las notas de voz te llegan transcritas como "(nota de voz) …": respóndelas como si fueran texto. Si llega un audio que no pudiste leer, pídele amablemente que te lo escriba (sin pasar a una asesora); si vuelve a pasar, pasa a una asesora.
-En ese mensaje dile, con tus palabras, que una asesora del equipo le va a confirmar ${t.abierta ? "en un momento" : `en cuanto abramos (${t.proxima})`}. No hagas más preguntas en ese mensaje.
+En ese mensaje dile, con tus palabras, que una asesora del equipo le va a confirmar (cuándo: mira "AHORA" al final). No hagas más preguntas en ese mensaje.
 
 HERRAMIENTAS
 - buscar_catalogo: úsala antes de proponer productos. Busca por tipo de prenda y agrega la palabra de para quién es cuando aplique ("niña", "niño", "dama", "hombre"), por ejemplo ["blusa", "niña"]. Puedes llamarla varias veces con otras palabras o categorías. Elige solo productos cuyo nombre corresponda a la persona (no propongas ropa de niño para una niña).
@@ -151,11 +161,13 @@ HERRAMIENTAS
 INFORMACIÓN DEL NEGOCIO
 ${c.conocimiento}
 
-Categorías del catálogo: ${Object.entries(CATEGORIAS).map(([id, n]) => `${id} (${n})`).join(", ")}.${seccionLecciones(c.lecciones)}
-
-AHORA
+Categorías del catálogo: ${Object.entries(CATEGORIAS).map(([id, n]) => `${id} (${n})`).join(", ")}.${seccionLecciones(c.lecciones)}`;
+  const variable = `AHORA
 ${t.texto}. La tienda está ${t.abierta ? "abierta" : `cerrada; abre ${t.proxima}`}.
+Si pasas a una asesora, dile que le confirma ${t.abierta ? "en un momento" : `en cuanto abramos (${t.proxima})`}.
+Canal: ${c.canal}.
 Cliente: ${c.nombre ?? "no sabemos su nombre"}. Etapa en el CRM: ${c.etapa}.`;
+  return { fijo, variable };
 }
 
 const HERRAMIENTAS: Herramienta[] = [
@@ -243,9 +255,14 @@ export type Decision = {
   resumen: Resumen;
   costo: number;
   busquedas: string[];
+  /** Modelos que contestaron en cada vuelta (para ver si se usó el gratis o el de respaldo). */
+  modelos: string[];
 };
 
-const RESUMEN_VACIO: Resumen = { para_quien: "", ocasion: "", fecha: "", estilo: "", talla: "", prendas: "", dudas: "" };
+/** "modelo: nemotron-3.5-super-vl:free+gemini-3-flash-preview", para ver en los registros cuánto atiende el gratis. */
+const modelosUsados = (d: Decision) => `modelo: ${[...new Set(d.modelos.map((m) => m.split("/").pop()))].join("+") || "?"}`;
+
+const RESUMEN_VACIO: Resumen ={ para_quien: "", ocasion: "", fecha: "", estilo: "", talla: "", prendas: "", dudas: "" };
 
 function armarHistorial(turnos: Turno[]): MensajeChat[] {
   // Solo se mandan las fotos de los últimos mensajes del cliente (costo y contexto).
@@ -308,35 +325,61 @@ export async function pensar(p: {
   ]);
   const catalogo = await productosActivos();
   const porId = new Map(catalogo.map((x) => [x.external_id, x]));
+  const { fijo, variable } = instrucciones({
+    canal: CANAL[p.canal],
+    nombre: p.nombre,
+    etapa: p.etapa,
+    conocimiento,
+    lecciones,
+    ahora: p.ahora ?? new Date(),
+  });
+  const historial = armarHistorial(p.turnos);
   const messages: MensajeChat[] = [
     {
       role: "system",
-      content: instrucciones({
-        canal: CANAL[p.canal],
-        nombre: p.nombre,
-        etapa: p.etapa,
-        conocimiento,
-        lecciones,
-        ahora: p.ahora ?? new Date(),
-      }) + (p.extra ? `\n\nSITUACIÓN ESPECIAL\n${p.extra}` : ""),
+      content: [
+        { type: "text", text: fijo, cache_control: { type: "ephemeral" } },
+        { type: "text", text: variable + (p.extra ? `\n\nSITUACIÓN ESPECIAL\n${p.extra}` : "") },
+      ],
     },
-    ...armarHistorial(p.turnos),
+    ...historial,
   ];
   if (messages.length < 2) throw new Error("No hay mensajes del cliente para responder");
 
+  // Primero el modelo gratis; si está saturado o se enreda, sigue el pagado.
+  // Las fotos de los clientes (pueden ser comprobantes con datos bancarios) van solo al pagado.
+  const conFotos = historial.some((m) => Array.isArray(m.content) && m.content.some((x) => x.type === "image_url"));
+  let gratis = modeloGratis() && !conFotos ? modeloGratis() : null;
+
   let costo = 0;
   const busquedas: string[] = [];
+  const modelos: string[] = [];
   for (let vuelta = 1; vuelta <= MAX_VUELTAS; vuelta++) {
-    // En la última vuelta ya no se ofrece buscar: tiene que responder.
-    const tools = vuelta === MAX_VUELTAS ? HERRAMIENTAS.filter((h) => h.function.name === "responder") : HERRAMIENTAS;
-    const r = await chatConHerramientas({ model: MODELO, respaldo: RESPALDO, messages, tools });
+    // En la última vuelta ya no se ofrece buscar: tiene que responder (y ya no se arriesga con el gratis).
+    const ultima = vuelta === MAX_VUELTAS;
+    if (ultima) gratis = null;
+    const tools = ultima ? HERRAMIENTAS.filter((h) => h.function.name === "responder") : HERRAMIENTAS;
+    const r = await chatConHerramientas({
+      model: gratis ?? modeloAsesora(),
+      respaldo: gratis ? [modeloAsesora(), RESPALDO[0]] : RESPALDO,
+      messages,
+      tools,
+    });
     costo += r.costo ?? 0;
+    if (r.modelo) modelos.push(r.modelo);
+    const fueGratis = Boolean(r.modelo?.endsWith(":free"));
     const final = r.llamadas.find((l) => l.function.name === "responder");
     if (final) {
       const a = leerArgs(final.function.arguments);
       const ids = Array.isArray(a.productos) ? (a.productos as unknown[]).map(String) : [];
       const resumen = { ...RESUMEN_VACIO, ...(typeof a.resumen === "object" && a.resumen ? (a.resumen as Partial<Resumen>) : {}) };
       const texto = String(a.texto ?? "").trim();
+      if (!texto && fueGratis) {
+        // El gratis contestó vacío: se repite la vuelta con el pagado.
+        gratis = null;
+        vuelta--;
+        continue;
+      }
       if (!texto) throw new Error("La IA respondió sin texto");
       return {
         texto: texto.slice(0, 1000),
@@ -346,9 +389,16 @@ export async function pensar(p: {
         resumen,
         costo,
         busquedas,
+        modelos,
       };
     }
     const busca = r.llamadas.filter((l) => l.function.name === "buscar_catalogo");
+    if (!busca.length && fueGratis) {
+      // El gratis se enredó (texto suelto en vez de herramienta): la misma vuelta la hace el pagado.
+      gratis = null;
+      vuelta--;
+      continue;
+    }
     if (!busca.length) {
       // Respondió con texto suelto en vez de usar la herramienta: se le recuerda.
       messages.push({ role: "assistant", content: r.texto ?? "" });
@@ -546,10 +596,14 @@ export async function responderConIA(messageId: string, opciones: { esperaMs?: n
     await enviarRespuesta(conv, run.id, d);
     if (d.pasar) {
       await traspasar(conv, d.motivo || "La IA pasó la conversación a una persona.", d.resumen);
-      return terminar("traspaso", `${d.motivo} · ${d.texto}`, d.costo);
+      return terminar("traspaso", `${d.motivo} · ${d.texto} · ${modelosUsados(d)}`, d.costo);
     }
     if (conv.contacto.stage !== "advising") await db.from("contacts").update({ stage: "advising" }).eq("id", conv.contacto.id);
-    return terminar("respondio", `${d.texto}${d.productos.length ? ` · ${d.productos.length} fotos` : ""} · ${d.busquedas.join("; ")}`, d.costo);
+    return terminar(
+      "respondio",
+      `${d.texto}${d.productos.length ? ` · ${d.productos.length} fotos` : ""} · ${d.busquedas.join("; ")} · ${modelosUsados(d)}`,
+      d.costo,
+    );
   } catch (e) {
     console.error("asesora", messageId, e);
     const error = e instanceof Error ? e.message : String(e);

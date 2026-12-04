@@ -91,7 +91,7 @@ export async function clasificarMensaje(messageId: string, { soloProbar = false 
   const { data: m } = await db
     .from("messages")
     .select(
-      "id, body, direction, created_at, conversation_id, attachments(id, type, storage_path, transcript), conversations!inner(kind, contact_id, contacts!inner(stage))",
+      "id, body, direction, sender_type, created_at, conversation_id, attachments(id, type, storage_path, transcript), conversations!inner(kind, contact_id, contacts!inner(stage))",
     )
     .eq("id", messageId)
     .maybeSingle()
@@ -99,6 +99,7 @@ export async function clasificarMensaje(messageId: string, { soloProbar = false 
       id: string;
       body: string | null;
       direction: "inbound" | "outbound";
+      sender_type: "customer" | "ai" | "agent";
       created_at: string;
       conversation_id: string;
       attachments: { id: string; type: string; storage_path: string | null; transcript: string | null }[];
@@ -106,6 +107,8 @@ export async function clasificarMensaje(messageId: string, { soloProbar = false 
     } | null>();
   if (!m) return { estado: "omitido", detalle: "no existe" };
   if (m.conversations.kind !== "dm") return { estado: "omitido", detalle: "comentario" };
+  // La asesora IA nunca confirma pedidos, pagos ni envíos ("te envío unas opciones" no es un envío): no se gasta en revisarla.
+  if (m.sender_type === "ai") return { estado: "omitido", detalle: "mensaje de la IA" };
 
   const imagenes = m.attachments.filter((a) => a.type === "image" && a.storage_path).slice(0, 3);
   // Las notas de voz cuentan como texto (ya vienen transcritas).

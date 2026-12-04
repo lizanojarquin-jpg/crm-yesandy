@@ -91,6 +91,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Fotos de productos de la IA servidas desde el bucket público `catalogo` (migración `20261203010000`, script `copiar-fotos-catalogo.mts`); si WhatsApp rechaza una foto, se manda nombre y enlace como texto; el motivo del fallo queda en el mensaje | (ver git log, 3-dic) |
 | Modelos de IA nuevos tras el retiro de `gemini-2.5-flash` en OpenRouter | (ver git log, 3-dic) |
 | **CRM lento:** el tiempo real ya no recarga con cada cambio. Mensaje nuevo del chat abierto: al instante; lo demás, un refresco cada 10 s; los ✓✓ no recargan (`tiempo-real.tsx`) | (ver git log, 3-dic) |
+| **IA más barata:** las instrucciones fijas van en caché (`cache_control`); un modelo gratis (`OPENROUTER_MODEL_GRATIS`, "ninguno" lo apaga) contesta primero si no hay fotos y, si se satura o se enreda, sigue el pagado; el clasificador ya no revisa los mensajes de la IA; cada registro dice qué modelo contestó. Pruebas: de $0,033 a $0,009 en los 12 casos | (ver git log, 4-dic) |
 
 ---
 
@@ -102,6 +103,10 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 - **Las fotos de Facebook e Instagram caducan en unos días:** copiarlas al almacenamiento propio.
 - **Videos:** 16 MB en WhatsApp y 25 MB en Messenger e Instagram. TikTok no recibe videos por mensaje.
 - **OpenRouter retira modelos** (p. ej. `google/gemini-2.5-flash`, dic-2026, da 404) y sin saldo responde 402 aunque la clave tenga límite semanal libre. Si "falla la IA": revisar saldo en openrouter.ai/settings/credits y que los modelos del código sigan en openrouter.ai/models.
+- **OpenRouter también tiene un tope semanal por espacio de trabajo** (aparte del saldo y del límite de la clave). En Yesandy era de $5 por semana y la IA dejó de contestar 17 horas (3 y 4 de diciembre) aunque quedaba saldo. Para revisarlo sin gastar: `GET https://openrouter.ai/api/v1/key` y mirar `effective_budget.remaining_usd`. Con la IA a full y sin caché, Yesandy gastaba más de $1 por día; el 4-dic se subió a $10 por semana junto con el ahorro de la caché y el modelo gratis. Ojo: ese espacio de trabajo (LAOFI) lo comparten todas sus claves.
+- **Si el modelo principal falla, OpenRouter pasa al de respaldo sin avisar.** Del 1 al 3 de diciembre la asesora usó `gpt-4.1-mini` (4 veces más caro) porque el principal ya no existía. Revisar en openrouter.ai/activity qué modelo gasta, y en los registros de la IA (`modelo: …`).
+- **Gemini en OpenRouter no guarda caché solo:** hay que marcar el texto fijo del sistema con `cache_control: {type: "ephemeral"}` y dejar lo que cambia (hora, canal, cliente) en otra parte, después. Con eso la entrada cuesta una décima parte.
+- **Modelos gratis de OpenRouter:** Gemma 4 gratis casi siempre está saturado (429). Nemotron 3.5 Super VL contesta bien pero tarda unos 8 s y a veces no usa la herramienta. Los proveedores gratis pueden guardar lo que se les manda: por eso las fotos de clientes (comprobantes) no van al gratis. Límite: 1.000 pedidos gratis por día con $10 o más de créditos comprados.
 - **Un anuncio puede traer varias fotos con el mismo id** (creatividad dinámica). Si la miniatura se guarda por id de anuncio, todos los chats muestran la primera foto que llegó. Guardarla por foto (TicoMall 58530b6, `guardarMiniatura` en `extras.ts`) y corregir lo viejo con `scripts/corregir-fotos-anuncios.mts`.
 - **WhatsApp no logra bajar fotos de tiendas en hosting compartido** (Hostinger): error 131053 «Media upload error… did not respond back in time». El fallo llega después por webhook (message.failed), así que el envío parece bueno. Enviar las fotos desde Supabase Storage y tener respaldo en texto.
 - **Tiempo real que recarga con cada cambio:** con la IA activa son cientos de mensajes y estados de entrega por hora. Yesandy llegó a 4.600 recargas en 30 min desde 5 o 6 celulares y todo se puso lento. Escuchar solo mensajes nuevos y juntar los refrescos (ver `tiempo-real.tsx`). Para medirlo: `npx.cmd vercel@latest logs requests --since 1h --json` y contar los `.rsc`.
@@ -128,6 +133,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Fotos de la IA desde el bucket `catalogo` y respaldo en texto (3-dic) | ✅ | ⏳ pendiente (revisar si sus fotos de /catalogo-foto también fallan) |
 | CRM más rápido: tiempo real sin recargas de más (3-dic) | ✅ | ⏳ pendiente (mismo cambio en `tiempo-real.tsx` y `shell.tsx`) |
 | Avisos claros al fallar la respuesta a un comentario (3-dic) | ✅ | ⏳ pendiente |
+| IA más barata: caché, modelo gratis primero y clasificador sin mensajes de la IA (4-dic) | ✅ | ⏳ pendiente (comparte el tope de OpenRouter si usa la misma cuenta) |
 | La IA encuentra un jean por su código (26-13315A) además del nombre (TicoMall ad6eb1b) | ⏳ pendiente | ✅ |
 | Instrucciones de la IA con el estilo del dueño: ejemplos reales de sus respuestas, contesta el dato primero (TicoMall ad6eb1b). Para cada cliente nuevo: revisar sus chats contestados a mano y sacar de ahí los ejemplos | ⏳ hacer con los chats de Yesandy | ✅ |
 

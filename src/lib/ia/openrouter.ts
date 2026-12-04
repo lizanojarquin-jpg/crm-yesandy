@@ -3,7 +3,10 @@ import "server-only";
 // Cliente mínimo de OpenRouter (formato OpenAI). Solo servidor.
 const URL_API = "https://openrouter.ai/api/v1/chat/completions";
 
-export type Parte = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+// cache_control marca hasta dónde el texto es siempre igual: Gemini lo guarda y lo cobra a una décima parte.
+export type Parte =
+  | { type: "text"; text: string; cache_control?: { type: "ephemeral" } }
+  | { type: "image_url"; image_url: { url: string } };
 export type MensajeIA = { role: "system" | "user" | "assistant"; content: string | Parte[] };
 
 export type LlamadaHerramienta = { id: string; type: "function"; function: { name: string; arguments: string } };
@@ -27,7 +30,7 @@ export async function chatConHerramientas(p: {
   tools: Herramienta[];
   temperature?: number;
   maxTokens?: number;
-}): Promise<{ llamadas: LlamadaHerramienta[]; texto: string | null; costo: number | null }> {
+}): Promise<{ llamadas: LlamadaHerramienta[]; texto: string | null; costo: number | null; modelo: string | null }> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("Falta OPENROUTER_API_KEY");
   const llamar = () =>
@@ -63,6 +66,7 @@ export async function chatConHerramientas(p: {
     llamadas: (msg?.tool_calls ?? []) as LlamadaHerramienta[],
     texto: typeof msg?.content === "string" ? msg.content : null,
     costo: body?.usage?.cost ?? null,
+    modelo: typeof body?.model === "string" ? body.model : null,
   };
 }
 

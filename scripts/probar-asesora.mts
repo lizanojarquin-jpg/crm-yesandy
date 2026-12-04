@@ -101,7 +101,7 @@ for (const [i, c] of casos.entries()) {
     if (d.productos.length) console.log(`  fotos: ${d.productos.map((p) => p.name).join(" | ")}`);
     if (d.busquedas.length) console.log(`  búsquedas: ${d.busquedas.join("; ")}`);
     if (d.pasar) console.log(`  PASA A VENDEDORA: ${d.motivo}\n  resumen: ${JSON.stringify(d.resumen)}`);
-    console.log(`  costo US$ ${d.costo.toFixed(5)}`);
+    console.log(`  costo US$ ${d.costo.toFixed(5)} · ${d.modelos.join(", ")}`);
   } catch (e) {
     console.log(`\n#${i + 1} ${c.nombre}: ERROR ${e instanceof Error ? e.message : e}`);
   }
