@@ -1,6 +1,12 @@
 // Prueba en seco de la asesora IA: casos inventados, no envía nada a nadie.
 // Uso: npx.cmd --yes tsx --conditions=react-server --env-file=.env.local scripts/probar-asesora.mts [n]
 import { pensar, type Turno } from "../src/lib/ia/asesora";
+import { productosActivos } from "../src/lib/ia/catalogo";
+import { fotoParaEnviar } from "../src/lib/ia/foto-catalogo";
+
+// Foto real del catálogo, como si la mandara el cliente.
+const conFoto = (await productosActivos()).find((p) => p.image_url && /jean/i.test(p.name));
+const urlFoto = conFoto ? await fotoParaEnviar(conFoto.image_url!) : null;
 
 const cli = (texto: string, extra: Partial<Turno> = {}): Turno => ({ de: "cliente", texto, ...extra });
 const ia = (texto: string): Turno => ({ de: "ia", texto });
@@ -86,6 +92,11 @@ const casos: { nombre: string; canal?: "whatsapp" | "instagram" | "facebook"; et
       cli("me gusta el segundo, lo tienen en L? cuánto cuesta?"),
     ],
     espera: "pasa a vendedora con resumen (esposo, fiesta trabajo, L)",
+  },
+  {
+    nombre: "Foto de una prenda",
+    turnos: [cli("Hola, tienen este en talla 8?", { imagenes: urlFoto ? [urlFoto] : [] })],
+    espera: `reconoce la prenda (${conFoto?.name ?? "?"}) y pasa a vendedora para confirmar talla`,
   },
 ];
 

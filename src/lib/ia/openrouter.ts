@@ -9,6 +9,15 @@ export type Parte =
   | { type: "image_url"; image_url: { url: string } };
 export type MensajeIA = { role: "system" | "user" | "assistant"; content: string | Parte[] };
 
+/**
+ * Cada modelo lo sirven varios proveedores con precios distintos (DeepSeek: de $0,02 a $0,12 por
+ * millón): se pide el más barato y que no guarde ni entrene con los datos de los clientes.
+ * Los modelos gratis sí guardan datos: con uno en la lista no se puede exigir eso.
+ */
+function proveedor(modelos: string[]) {
+  return modelos.some((m) => m.endsWith(":free")) ? { sort: "price" } : { sort: "price", data_collection: "deny" };
+}
+
 export type LlamadaHerramienta = { id: string; type: "function"; function: { name: string; arguments: string } };
 export type MensajeChat =
   | MensajeIA
@@ -33,6 +42,7 @@ export async function chatConHerramientas(p: {
 }): Promise<{ llamadas: LlamadaHerramienta[]; texto: string | null; costo: number | null; modelo: string | null }> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("Falta OPENROUTER_API_KEY");
+  const models = [p.model, ...(p.respaldo ?? []).filter((m) => m !== p.model)];
   const llamar = () =>
     fetch(URL_API, {
       method: "POST",
@@ -43,7 +53,8 @@ export async function chatConHerramientas(p: {
         "X-Title": "CRM Yesandy",
       },
       body: JSON.stringify({
-        models: [p.model, ...(p.respaldo ?? []).filter((m) => m !== p.model)],
+        models,
+        provider: proveedor(models),
         messages: p.messages,
         tools: p.tools,
         tool_choice: "required",
@@ -117,6 +128,7 @@ export async function completarJSON<T>(p: {
       body: JSON.stringify({
         // Si el modelo principal está saturado, OpenRouter prueba el de respaldo.
         models: [p.model, ...(p.respaldo ?? []).filter((m) => m !== p.model)],
+        provider: proveedor([p.model]),
         messages: p.messages,
         temperature: 0,
         max_tokens: p.maxTokens ?? 300,

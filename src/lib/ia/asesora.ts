@@ -10,12 +10,15 @@ import { fotoParaEnviar } from "./foto-catalogo";
 // vendedora. Propone prendas del catálogo y pasa a una persona para talla, color y precio.
 
 // google/gemini-2.5-flash fue retirado de OpenRouter (dic-2026): da 404.
-const modeloAsesora = () => process.env.OPENROUTER_MODEL_ASESORA || "google/gemini-3-flash-preview";
-const RESPALDO = ["openai/gpt-4.1-mini", "google/gemini-3.1-flash-lite"];
-// Modelo gratis que se prueba primero (dic-2026). "ninguno" lo apaga. Gemma 4 gratis casi siempre
-// está saturado; Nemotron contesta bien pero tarda unos 8 s por vuelta.
+// DeepSeek V4.1 Flash (4-dic): pasó los 12 casos de prueba como Gemini 3 Flash y, con el proveedor
+// más barato y la caché, cuesta unos $0,00004 por respuesta (Gemini 3 Flash: unos $0,0008).
+const modeloAsesora = () => process.env.OPENROUTER_MODEL_ASESORA || "deepseek/deepseek-v4.1-flash-1017";
+const RESPALDO = ["google/gemini-3-flash-preview", "openai/gpt-4.1-mini"];
+// Modelo gratis que se prueba primero, solo si se configura (p. ej. nvidia/nemotron-3.5-super-vl:free).
+// Apagado por defecto: con DeepSeek ya casi no ahorra, tarda unos 8 s por vuelta, a veces no usa
+// la herramienta, y los proveedores gratis pueden guardar los datos. Gemma 4 gratis vive saturado.
 const modeloGratis = () => {
-  const v = process.env.OPENROUTER_MODEL_GRATIS ?? "nvidia/nemotron-3.5-super-vl:free";
+  const v = process.env.OPENROUTER_MODEL_GRATIS;
   return v && v !== "ninguno" ? v : null;
 };
 const ESPERA_MS = 8_000; // los clientes suelen mandar varios mensajes seguidos
@@ -140,7 +143,7 @@ No alargues: como mucho 3 o 4 preguntas antes de proponer opciones o pasar a una
 LO QUE NUNCA HACES
 - Dar precios, ni confirmar tallas, colores, existencias o tiempos de entrega. Eso lo confirma una persona del equipo.
 - Inventar productos, promociones, descuentos, políticas o cualquier dato que no esté en la información del negocio.
-- Ofrecer la promoción del 30 %: ya no está vigente.
+- Ofrecer la promoción del 30 %: ya no está vigente. Si preguntan por ella, di solo eso: no digas que hay otras promociones o descuentos (el precio al por mayor sí lo puedes explicar si viene al caso).
 
 LO QUE SÍ RESPONDES TÚ
 Horario, ubicación, métodos de pago (y preguntas por cuál le gustaría pagar), la regla del precio al por mayor y qué tipo de productos manejamos. El catálogo web https://shop.yesandycr.com muestra solo una parte de los productos: el equipo puede enviar más modelos disponibles en su talla.
@@ -349,7 +352,16 @@ export async function pensar(p: {
   // Primero el modelo gratis; si está saturado o se enreda, sigue el pagado.
   // Las fotos de los clientes (pueden ser comprobantes con datos bancarios) van solo al pagado.
   const conFotos = historial.some((m) => Array.isArray(m.content) && m.content.some((x) => x.type === "image_url"));
-  let gratis = modeloGratis() && !conFotos ? modeloGratis() : null;
+  const gratis = modeloGratis() && !conFotos ? modeloGratis() : null;
+  // Modelos en orden: el gratis (si hay), el principal y los de respaldo.
+  const cadena = [...(gratis ? [gratis] : []), modeloAsesora(), ...RESPALDO];
+  /** Desde qué modelo de la cadena se pide. Si uno contesta vacío o se enreda, se pasa al siguiente. */
+  let desde = 0;
+  const pasarAlSiguiente = () => {
+    if (desde >= cadena.length - 1) return false;
+    desde++;
+    return true;
+  };
 
   let costo = 0;
   const busquedas: string[] = [];
@@ -357,14 +369,10 @@ export async function pensar(p: {
   for (let vuelta = 1; vuelta <= MAX_VUELTAS; vuelta++) {
     // En la última vuelta ya no se ofrece buscar: tiene que responder (y ya no se arriesga con el gratis).
     const ultima = vuelta === MAX_VUELTAS;
-    if (ultima) gratis = null;
+    if (ultima && gratis && desde === 0) desde = 1;
     const tools = ultima ? HERRAMIENTAS.filter((h) => h.function.name === "responder") : HERRAMIENTAS;
-    const r = await chatConHerramientas({
-      model: gratis ?? modeloAsesora(),
-      respaldo: gratis ? [modeloAsesora(), RESPALDO[0]] : RESPALDO,
-      messages,
-      tools,
-    });
+    const [model, ...respaldo] = cadena.slice(desde, desde + 3); // el que toca y dos de respaldo
+    const r = await chatConHerramientas({ model, respaldo, messages, tools });
     costo += r.costo ?? 0;
     if (r.modelo) modelos.push(r.modelo);
     const fueGratis = Boolean(r.modelo?.endsWith(":free"));
@@ -374,9 +382,8 @@ export async function pensar(p: {
       const ids = Array.isArray(a.productos) ? (a.productos as unknown[]).map(String) : [];
       const resumen = { ...RESUMEN_VACIO, ...(typeof a.resumen === "object" && a.resumen ? (a.resumen as Partial<Resumen>) : {}) };
       const texto = String(a.texto ?? "").trim();
-      if (!texto && fueGratis) {
-        // El gratis contestó vacío: se repite la vuelta con el pagado.
-        gratis = null;
+      if (!texto && pasarAlSiguiente()) {
+        // Contestó vacío (pasa a veces con DeepSeek): la misma vuelta la repite el modelo siguiente.
         vuelta--;
         continue;
       }
@@ -393,9 +400,8 @@ export async function pensar(p: {
       };
     }
     const busca = r.llamadas.filter((l) => l.function.name === "buscar_catalogo");
-    if (!busca.length && fueGratis) {
+    if (!busca.length && fueGratis && pasarAlSiguiente()) {
       // El gratis se enredó (texto suelto en vez de herramienta): la misma vuelta la hace el pagado.
-      gratis = null;
       vuelta--;
       continue;
     }

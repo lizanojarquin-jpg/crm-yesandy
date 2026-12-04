@@ -32,6 +32,8 @@ async function transcribirBytes(bytes: Buffer, mime: string): Promise<{ texto: s
     },
     body: JSON.stringify({
       models: [MODELO, ...RESPALDO],
+      // El proveedor más barato que no guarde las notas de voz de los clientes.
+      provider: { sort: "price", data_collection: "deny" },
       messages: [
         {
           role: "user",
