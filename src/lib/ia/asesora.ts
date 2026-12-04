@@ -263,7 +263,7 @@ export type Decision = {
 };
 
 /** "modelo: nemotron-3.5-super-vl:free+gemini-3-flash-preview", para ver en los registros cuánto atiende el gratis. */
-const modelosUsados = (d: Decision) => `modelo: ${[...new Set(d.modelos.map((m) => m.split("/").pop()))].join("+") || "?"}`;
+export const modelosUsados = (d: Decision) => `modelo: ${[...new Set(d.modelos.map((m) => m.split("/").pop()))].join("+") || "?"}`;
 
 const RESUMEN_VACIO: Resumen ={ para_quien: "", ocasion: "", fecha: "", estilo: "", talla: "", prendas: "", dudas: "" };
 

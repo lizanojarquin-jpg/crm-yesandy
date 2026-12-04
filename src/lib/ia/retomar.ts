@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { cargarConvIA, enviarRespuesta, estadoTienda, historialParaIA, leerAjustesIA, pensar, traspasar } from "./asesora";
+import { cargarConvIA, enviarRespuesta, estadoTienda, historialParaIA, leerAjustesIA, modelosUsados, pensar, traspasar } from "./asesora";
 
 // Retomar clientes que esperan (decisión de Allan, rige desde el 24-nov):
 // si el equipo ya atendía a un cliente y el cliente lleva más de N horas esperando respuesta
@@ -16,12 +16,14 @@ const VENTANA_META_MS = 23 * 3600_000; // fuera de 24 h Meta no deja escribir te
 
 const AUTOMATICO_MS = 20_000;
 
-const instruccion = (horas: number) =>
+export const instruccion = (horas: number) =>
   `El cliente escribió hace unas ${horas} horas y nadie del equipo le respondió. ` +
   "Escribe UN solo mensaje corto y cálido para retomar: pide disculpas por la demora, retoma lo último que pidió o preguntó, " +
   "y dile que una asesora del equipo le confirma enseguida (o pregúntale si todavía le interesa). " +
   "No te vuelvas a presentar si ya hay mensajes del equipo o tuyos en la conversación. " +
-  "No hagas una asesoría nueva, no propongas productos y no des precios. Usa responder con productos vacíos y pasar_a_vendedora = true.";
+  "No hagas una asesoría nueva, no propongas productos y no des precios. Usa responder con productos vacíos y pasar_a_vendedora = true. " +
+  // 4-dic: escribió "te envío unas opciones" y con este mensaje no sale ninguna foto.
+  'Con este mensaje no se envían fotos ni enlaces: no digas "te envío", "te mando opciones" ni nada parecido; la asesora le envía lo que haga falta.';
 
 /** Minutos con la tienda abierta entre dos momentos (L-S 8:30-19:00, D 9:00-15:00, hora de Costa Rica). */
 export function minutosHabiles(desde: Date, hasta: Date): number {
@@ -172,7 +174,7 @@ export async function retomarConversaciones(
           conversation_id: c.id,
           trigger_message_id: enviado.id,
           status: "traspaso",
-          detail: `Retomó tras ${espera} h de espera · ${d.texto}`.slice(0, 1000),
+          detail: `Retomó tras ${espera} h de espera · ${d.texto.slice(0, 850)} · ${modelosUsados(d)}`,
           cost_usd: d.costo,
           finished_at: new Date().toISOString(),
         });

@@ -92,7 +92,9 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Modelos de IA nuevos tras el retiro de `gemini-2.5-flash` en OpenRouter | (ver git log, 3-dic) |
 | **CRM lento:** el tiempo real ya no recarga con cada cambio. Mensaje nuevo del chat abierto: al instante; lo demás, un refresco cada 10 s; los ✓✓ no recargan (`tiempo-real.tsx`) | (ver git log, 3-dic) |
 | **IA más barata:** las instrucciones fijas van en caché (`cache_control`); un modelo gratis (`OPENROUTER_MODEL_GRATIS`, "ninguno" lo apaga) contesta primero si no hay fotos y, si se satura o se enreda, sigue el pagado; el clasificador ya no revisa los mensajes de la IA; cada registro dice qué modelo contestó. Pruebas: de $0,033 a $0,009 en los 12 casos | 70d62c3 |
-| **IA de DeepSeek:** la asesora usa `deepseek/deepseek-v4.1-flash-1017` con Gemini 3 Flash y GPT-4.1 Mini de respaldo; si contesta vacío, repite el siguiente modelo. Toda llamada pide el proveedor más barato que no guarde datos (`provider: {sort: "price", data_collection: "deny"}`). El modelo gratis queda apagado salvo que se configure. Pruebas: de $0,033 (Gemini sin caché) a $0,003 en los 13 casos, con la misma calidad | (ver git log, 4-dic) |
+| **IA de DeepSeek:** la asesora usa `deepseek/deepseek-v4.1-flash-1017` con Gemini 3 Flash y GPT-4.1 Mini de respaldo; si contesta vacío, repite el siguiente modelo. Toda llamada pide el proveedor más barato que no guarde datos (`provider: {sort: "price", data_collection: "deny"}`). El modelo gratis queda apagado salvo que se configure. Pruebas: de $0,033 (Gemini sin caché) a $0,003 en los 13 casos, con la misma calidad | 0a994a4 |
+| Al retomar a un cliente que espera, la IA ya no dice "te envío opciones" (en ese mensaje no van fotos) y el registro dice qué modelo contestó | (ver git log, 4-dic) |
+| `scripts/reactivar-chats.mts`: tras una caída de la IA, escribe a los clientes que llevan 4 h o más esperando (dentro de las 24 h de Meta, los más viejos primero) y reparte todo a la vendedora con menos carga. `scripts/repartir-chats.mts` solo reparte | (ver git log, 4-dic) |
 
 ---
 
