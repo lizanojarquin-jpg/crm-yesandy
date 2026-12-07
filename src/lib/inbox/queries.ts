@@ -10,7 +10,7 @@ export async function listarConversaciones(f: Filtros, usuarioId: string) {
   let q = sb
     .from("conversations")
     .select(
-      "id, kind, status, unread_count, last_message_at, last_message_preview, last_inbound_at, assigned_to, ai_mode, ai_attending, " +
+      "id, kind, status, unread_count, last_message_at, last_message_preview, last_inbound_at, assigned_to, ai_mode, ai_attending, no_respondible, " +
         "contacto:contacts!inner(id, name, phone, stage, stage_pending_review, contact_identities(handle)), " +
         "canal:channel_accounts!inner(platform)",
     )
@@ -24,7 +24,9 @@ export async function listarConversaciones(f: Filtros, usuarioId: string) {
   }
   if (f.canal) q = q.eq("canal.platform", f.canal);
   if (f.etapa) q = q.eq("contacto.stage", f.etapa);
-  if (f.sinLeer) q = q.gt("unread_count", 0);
+  if (f.bloqueadas) q = q.not("no_respondible", "is", null);
+  // Lo que no se puede responder no cuenta como pendiente.
+  if (f.sinLeer) q = q.gt("unread_count", 0).is("no_respondible", null);
   if (f.ver === "mias") q = q.eq("assigned_to", usuarioId);
   if (f.ver === "comentarios") q = q.eq("kind", "comment");
   if (f.vendedora === "libres") q = q.is("assigned_to", null);
@@ -38,7 +40,7 @@ export async function listarConversaciones(f: Filtros, usuarioId: string) {
 export async function contarSinLeer(f: Filtros, usuarioId: string) {
   const sb = await createClient();
   // Sin "head": con la sesión del usuario esa variante devolvía 0.
-  let q = sb.from("conversations").select("id", { count: "exact" }).eq("status", "open").gt("unread_count", 0).limit(1);
+  let q = sb.from("conversations").select("id", { count: "exact" }).eq("status", "open").gt("unread_count", 0).is("no_respondible", null).limit(1);
   if (f.ver === "mias") q = q.eq("assigned_to", usuarioId);
   if (f.ver === "comentarios") q = q.eq("kind", "comment");
   if (f.vendedora === "libres") q = q.is("assigned_to", null);
@@ -59,6 +61,8 @@ export type ConversacionLista = {
   ai_mode: "on" | "off" | "handoff";
   /** La asesora IA está atendiendo: ventas no la puede tomar todavía. */
   ai_attending: boolean;
+  /** Por qué no se puede responder (en español), o null si se puede. */
+  no_respondible: string | null;
   contacto: {
     id: string;
     name: string | null;
@@ -84,7 +88,7 @@ export async function obtenerConversacion(id: string) {
   const { data, error } = await sb
     .from("conversations")
     .select(
-      "id, kind, status, unread_count, assigned_to, ai_mode, ai_attending, external_conversation_id, external_post_id, post_permalink, post_preview, last_inbound_at, contact_id, " +
+      "id, kind, status, unread_count, assigned_to, ai_mode, ai_attending, external_conversation_id, external_post_id, post_permalink, post_preview, last_inbound_at, contact_id, no_respondible, " +
         "contacto:contacts(id, name, phone, stage, stage_pending_review, notes, follow_up_at, loss_reason, contact_identities(platform, handle)), " +
         "canal:channel_accounts(platform, display_name, zernio_account_id)",
     )
@@ -124,6 +128,8 @@ export type ConversacionDetalle = {
   last_inbound_at: string | null;
   ai_mode: "on" | "off" | "handoff";
   ai_attending: boolean;
+  /** Por qué no se puede responder (en español), o null si se puede. */
+  no_respondible: string | null;
   contact_id: string;
   contacto: {
     id: string;

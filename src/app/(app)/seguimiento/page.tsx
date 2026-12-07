@@ -95,6 +95,7 @@ export default async function SeguimientoPage({
       "id, reason, summary, created_at, conversacion:conversations!inner(id, contacto:contacts!inner(name, phone, contact_identities(handle)), canal:channel_accounts!inner(platform))",
     )
     .is("taken_by", null)
+    .is("conversacion.no_respondible", null)
     .order("created_at", { ascending: false })
     .limit(esAdmin && (!vendedora || vendedora === "libres") ? 50 : 0)
     .returns<

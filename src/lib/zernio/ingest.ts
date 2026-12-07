@@ -14,6 +14,7 @@ import { avisarMensajeNuevo } from "@/lib/push";
 import { transcribirAudiosDeMensaje } from "@/lib/ia/transcribir";
 import { completarMensaje, extrasDe, guardarAnuncio, guardarExtras, type MetadataWebhook } from "./extras";
 import { completarPublicacion } from "./publicacion";
+import { revisarComentario } from "@/lib/inbox/respondible";
 import { rescatarFotoFallida } from "@/lib/ia/foto-catalogo";
 
 type Platform = Database["public"]["Enums"]["channel_platform"];
@@ -454,7 +455,12 @@ async function handleComment(e: CommentEvent): Promise<ProcessResult> {
   if (messageId && !c.author?.isOwnAccount) {
     // Primero la publicación (texto y portada), para que el chat ya la muestre al abrir el aviso.
     await completarPublicacion(conversationId).catch((err) => console.error("publicación", conversationId, err));
-    await avisarMensajeNuevo(conversationId, c.text ?? null, 0).catch((err) => console.error("aviso", err));
+    // Si la red social no deja responderlo, queda la nota en el chat y no se avisa al equipo.
+    const bloqueado = await revisarComentario(conversationId).catch((err) => {
+      console.error("revisar comentario", conversationId, err);
+      return null;
+    });
+    if (!bloqueado) await avisarMensajeNuevo(conversationId, c.text ?? null, 0).catch((err) => console.error("aviso", err));
   }
   return messageId ? { status: "ok" } : { status: "duplicate" };
 }

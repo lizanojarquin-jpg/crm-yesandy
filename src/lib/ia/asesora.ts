@@ -1,4 +1,5 @@
 import "server-only";
+import { marcarNoRespondible, motivoNoRespondible } from "@/lib/inbox/respondible";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markConversationRead, sendInboxMessage, vistoYEscribiendo } from "@/lib/zernio/client";
 import { chatConHerramientas, type Herramienta, type MensajeChat, type Parte } from "./openrouter";
@@ -614,6 +615,8 @@ export async function responderConIA(messageId: string, opciones: { esperaMs?: n
     console.error("asesora", messageId, e);
     const error = e instanceof Error ? e.message : String(e);
     // El chat sigue bloqueado para ventas (decisión de Allan): se avisa a administración para que lo libere o responda.
+    const bloqueo = motivoNoRespondible(e, "dm");
+    if (bloqueo) await marcarNoRespondible(conv.id, bloqueo);
     await avisarFallaIA(conv.id).catch(() => null);
     return terminar("error", d ? `${error} · iba a responder: ${d.texto}` : error, d?.costo);
   }

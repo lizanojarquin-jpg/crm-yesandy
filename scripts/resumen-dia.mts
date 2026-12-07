@@ -80,6 +80,7 @@ const { data: abiertas } = await db
   .select("last_inbound_at, last_message_at, ai_attending, contacto:contacts(name, phone)")
   .eq("status", "open")
   .eq("kind", "dm")
+  .is("no_respondible", null)
   .lt("last_inbound_at", new Date(Date.now() - 3600e3).toISOString())
   .gte("last_inbound_at", new Date(Date.now() - 48 * 3600e3).toISOString())
   .limit(500)

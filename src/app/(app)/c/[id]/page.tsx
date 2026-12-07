@@ -108,7 +108,7 @@ export default async function ConversacionPage({
           </button>
         </form>
       )}
-      {conv.assigned_to !== usuario.id && (esAdmin || (!conv.assigned_to && !conv.ai_attending)) && (
+      {conv.assigned_to !== usuario.id && (esAdmin || (!conv.assigned_to && !conv.ai_attending && !conv.no_respondible)) && (
         <form action={tomar.bind(null, conv.id)}>
           <button className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-sm font-medium text-accent-foreground">
             Tomar
@@ -127,6 +127,11 @@ export default async function ConversacionPage({
 
   const cuerpo = (
     <>
+      {conv.no_respondible && (
+        <p role="note" className="border-b border-border bg-amber-500/10 px-4 py-2 text-sm text-amber-800 dark:text-amber-200">
+          <b>🚫 No se puede responder desde el CRM.</b> {conv.no_respondible} No cuenta como pendiente.
+        </p>
+      )}
       {esComentario && conv.publicacion && (
         <PublicacionDelComentario p={conv.publicacion} enlace={enlacePublicacion} canal={canal.texto} />
       )}
@@ -182,6 +187,8 @@ export default async function ConversacionPage({
                   🤖 <b className="text-foreground">La asesora IA está atendiendo a este cliente.</b> Cuando esté listo para ventas, te llega un
                   aviso y aparece como «Lista para tomar».
                 </p>
+              ) : conv.no_respondible ? (
+                <p className="text-sm text-muted">Esta conversación no está disponible para tomar. Arriba dice por qué no se puede responder.</p>
               ) : (
                 <form action={tomar.bind(null, conv.id)} className="flex items-center gap-3">
                   <p className="flex-1 text-sm text-muted">Para responder, primero toma la conversación.</p>

@@ -19,6 +19,7 @@ import { clasificarMensaje } from "@/lib/ia/clasificador";
 import { transcribirAudiosDeMensaje } from "@/lib/ia/transcribir";
 import { avisarLiberado } from "@/lib/push";
 import { ventanaMensajes } from "@/lib/inbox/ventana";
+import { marcarNoRespondible, motivoNoRespondible } from "@/lib/inbox/respondible";
 import { ETAPAS, type Etapa } from "@/lib/inbox/etiquetas";
 
 /** `enviadas`: fotos que alcanzaron a salir (en orden) cuando el envío se cortó a la mitad. */
@@ -359,6 +360,12 @@ export async function enviar(conversationId: string, _prev: Estado, fd: FormData
     const falla = explicar(e);
     // Queda en los registros de Vercel para revisar después qué rechazó la plataforma.
     console.error("enviar falló", { conversacion: conv.id, tipo: conv.kind, canal: platform, status: (e as ZernioError).status, cuerpo: (e as ZernioError).body ?? String(e) });
+    // Falla definitiva: queda la nota para el equipo y deja de contar como pendiente.
+    const motivo = motivoNoRespondible(e, conv.kind, privado);
+    if (motivo) {
+      await marcarNoRespondible(conv.id, motivo);
+      refresh();
+    }
     if (fotos.length > 1 && enviadas > 0) {
       refresh();
       return {
@@ -559,7 +566,13 @@ export async function asignarVarias(ids: string[], perfilId: string | null): Pro
     const { data: perfil } = await sb.from("profiles").select("id").eq("id", perfilId).eq("active", true).maybeSingle();
     if (!perfil) return { ok: false, mensaje: "Esa persona no está activa en el equipo." };
   }
-  let q = sb.from("conversations").update({ assigned_to: perfilId }).in("id", lista);
+  // Ventas no toma lo que no se puede responder.
+  let tomables = lista;
+  if (!esAdmin) {
+    const { data: libres } = await sb.from("conversations").select("id").in("id", lista).is("no_respondible", null);
+    tomables = (libres ?? []).map((c) => c.id);
+  }
+  let q = sb.from("conversations").update({ assigned_to: perfilId }).in("id", tomables);
   if (!esAdmin) q = q.is("assigned_to", null).eq("ai_attending", false);
   const { data, error } = await q.select("id");
   if (error) return { ok: false, mensaje: "No se pudieron asignar. Intenta de nuevo." };
@@ -577,7 +590,7 @@ export async function asignarVarias(ids: string[], perfilId: string | null): Pro
   const base = perfilId === null ? `${n} sin asignar.` : n === 1 ? "1 conversación asignada." : `${n} conversaciones asignadas.`;
   return {
     ok: n > 0,
-    mensaje: faltan && !esAdmin ? `${base} ${faltan} no se pudieron tomar: ya las atiende alguien o la IA.` : base,
+    mensaje: faltan && !esAdmin ? `${base} ${faltan} no se pudieron tomar: ya las atiende alguien o la IA, o no se pueden responder.` : base,
   };
 }
 
@@ -635,6 +648,11 @@ export async function asignar(conversationId: string, perfilId: string | null) {
 export async function tomar(conversationId: string) {
   const usuario = await getUsuarioActual();
   const sb = await createClient();
+  if (usuario.rol !== "admin") {
+    // Ventas no toma lo que no se puede responder (la nota en el chat dice por qué).
+    const { data: libre } = await sb.from("conversations").select("id").eq("id", conversationId).is("no_respondible", null).maybeSingle();
+    if (!libre) return refresh();
+  }
   let q = sb.from("conversations").update({ assigned_to: usuario.id }).eq("id", conversationId);
   if (usuario.rol !== "admin") q = q.is("assigned_to", null).eq("ai_attending", false);
   const { data } = await q.select("id");

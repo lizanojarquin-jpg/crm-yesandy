@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyZernioSignature } from "@/lib/zernio/signature";
 import { processZernioEvent } from "@/lib/zernio/ingest";
 import { retomarConversaciones } from "@/lib/ia/retomar";
+import { revisarComentariosPendientes } from "@/lib/inbox/respondible";
 
 // La asesora IA espera unos segundos por si el cliente sigue escribiendo y luego piensa y envía.
 export const maxDuration = 120;
@@ -59,6 +60,8 @@ export async function POST(request: Request) {
     }
     // De paso (como mucho cada 10 min y en horario): retomar clientes que llevan 6 h esperando.
     await retomarConversaciones().catch((e) => console.error("retomar", e));
+    // Y cada 6 h: marcar los comentarios que ya no se pueden responder.
+    await revisarComentariosPendientes().catch((e) => console.error("revisar comentarios", e));
   });
 
   return NextResponse.json({ ok: true });

@@ -7,6 +7,8 @@ export type Filtros = {
   /** Solo las que tienen mensajes sin leer. Se combina con "Mías" y con la vendedora. */
   sinLeer?: boolean;
   cerradas?: boolean;
+  /** Solo las que no se pueden responder desde el CRM. */
+  bloqueadas?: boolean;
   /** Búsqueda por nombre o teléfono del cliente (abiertas y cerradas). */
   buscar?: string;
   /** Administración: conversaciones de una persona del equipo (id) o las que nadie tomó ("libres"). */
@@ -41,6 +43,7 @@ export function leerFiltros(sp: SP): Filtros {
     // "ver=sin_leer" es la dirección vieja: se sigue aceptando.
     sinLeer: uno(sp.sin_leer) === "1" || ver === "sin_leer" || undefined,
     cerradas: uno(sp.estado) === "cerradas" || undefined,
+    bloqueadas: uno(sp.bloqueadas) === "1" || undefined,
     buscar: limpiarBusqueda(uno(sp.buscar)),
     vendedora: leerVendedora(uno(sp.vendedora)),
   };
@@ -55,6 +58,7 @@ export function qs(f: Filtros, cambios: Partial<Filtros> = {}) {
   if (x.ver) p.set("ver", x.ver);
   if (x.sinLeer) p.set("sin_leer", "1");
   if (x.cerradas) p.set("estado", "cerradas");
+  if (x.bloqueadas) p.set("bloqueadas", "1");
   if (x.buscar) p.set("buscar", x.buscar);
   if (x.vendedora) p.set("vendedora", x.vendedora);
   return p.toString();

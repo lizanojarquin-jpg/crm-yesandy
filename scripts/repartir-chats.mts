@@ -20,6 +20,7 @@ for (let desde = 0; ; desde += 1000) {
     .from("conversations")
     .select("id, assigned_to, ai_attending, last_message_at")
     .eq("status", "open")
+    .is("no_respondible", null) // lo que no se puede responder no se reparte
     .order("last_message_at", { ascending: false })
     .range(desde, desde + 999);
   if (error) throw error;

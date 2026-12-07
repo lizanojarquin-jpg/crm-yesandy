@@ -37,6 +37,7 @@ for (let i = 0; ; i += 1000) {
     .select("id, assigned_to, ai_attending, last_inbound_at, last_message_at")
     .eq("status", "open")
     .eq("kind", "dm")
+    .is("no_respondible", null)
     .gte("last_inbound_at", new Date(Date.now() - VENTANA_MS).toISOString())
     .lte("last_inbound_at", new Date(Date.now() - RECIENTE_MS).toISOString())
     .range(i, i + 999)

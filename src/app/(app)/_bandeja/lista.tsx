@@ -31,7 +31,7 @@ export async function ListaConversaciones({
   const vendedora = f.vendedora === "libres" ? "Sin tomar" : f.vendedora ? nombres.get(f.vendedora) : null;
   const q = qs(f);
   const enlace = (cambios: Partial<Filtros>) => conQs(ruta, qs(f, cambios));
-  const hayFiltros = Boolean(f.canal || f.etapa || f.ver || f.sinLeer || f.cerradas || f.buscar || f.vendedora);
+  const hayFiltros = Boolean(f.canal || f.etapa || f.ver || f.sinLeer || f.cerradas || f.bloqueadas || f.buscar || f.vendedora);
 
   return (
     <SeleccionProvider
@@ -58,6 +58,7 @@ export async function ListaConversaciones({
           {f.etapa && <input type="hidden" name="etapa" value={f.etapa} />}
           {f.ver && <input type="hidden" name="ver" value={f.ver} />}
           {f.sinLeer && <input type="hidden" name="sin_leer" value="1" />}
+          {f.bloqueadas && <input type="hidden" name="bloqueadas" value="1" />}
           {f.vendedora && <input type="hidden" name="vendedora" value={f.vendedora} />}
           <label htmlFor="buscar-chat" className="sr-only">
             Buscar chat por nombre o teléfono
@@ -104,14 +105,14 @@ export async function ListaConversaciones({
               equipo={equipo}
             />
           )}
-          <ChipEnlace href={enlace({ ver: undefined, sinLeer: undefined })} activo={!f.ver && !f.sinLeer}>
+          <ChipEnlace href={enlace({ ver: undefined, sinLeer: undefined, bloqueadas: undefined })} activo={!f.ver && !f.sinLeer && !f.bloqueadas}>
             Todas
           </ChipEnlace>
           <ChipEnlace href={enlace({ ver: f.ver === "mias" ? undefined : "mias" })} activo={f.ver === "mias"}>
             Mías
           </ChipEnlace>
           {/* Se combina con "Mías": cada vendedora ve sus chats sin leer. */}
-          <ChipEnlace href={enlace({ sinLeer: !f.sinLeer || undefined })} activo={Boolean(f.sinLeer)}>
+          <ChipEnlace href={enlace({ sinLeer: !f.sinLeer || undefined, bloqueadas: undefined })} activo={Boolean(f.sinLeer)}>
             Sin leer
             {sinLeer > 0 && (
               <span
@@ -128,6 +129,9 @@ export async function ListaConversaciones({
           </ChipEnlace>
           <ChipEnlace href={enlace({ cerradas: !f.cerradas || undefined })} activo={Boolean(f.cerradas)}>
             Cerradas
+          </ChipEnlace>
+          <ChipEnlace href={enlace({ bloqueadas: !f.bloqueadas || undefined, sinLeer: undefined })} activo={Boolean(f.bloqueadas)}>
+            No se pueden responder
           </ChipEnlace>
         </div>
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]">
@@ -161,7 +165,7 @@ export async function ListaConversaciones({
           {convs.map((c) => {
             const nombre = nombreContacto(c.contacto, c.contacto.contact_identities[0]?.handle);
             const activa = c.id === activeId;
-            const sinLeer = c.unread_count > 0;
+            const sinLeer = c.unread_count > 0 && !c.no_respondible;
             const atiende = c.assigned_to ? nombres.get(c.assigned_to) : null;
             return (
               <li key={c.id}>
@@ -199,9 +203,11 @@ export async function ListaConversaciones({
                       {c.kind === "dm" && c.canal.platform === "whatsapp" && !ventanaMensajes("whatsapp", c.last_inbound_at).puede && (
                         <Chip>Pasaron 24 h · solo plantilla</Chip>
                       )}
-                      {c.ai_mode === "handoff" && !c.assigned_to && <Chip tono="aviso">Lista para tomar</Chip>}
+                      {c.no_respondible && <Chip>🚫 No se puede responder</Chip>}
+                      {c.ai_mode === "handoff" && !c.assigned_to && !c.no_respondible && <Chip tono="aviso">Lista para tomar</Chip>}
                       {atiende && <span className="text-[11px] text-muted">Atiende {atiende}</span>}
                     </div>
+                    {c.no_respondible && <p className="mt-1 line-clamp-2 text-xs text-muted">{c.no_respondible}</p>}
                   </div>
                 </Link>
                 </FilaSeleccionable>
