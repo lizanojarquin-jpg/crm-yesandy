@@ -78,6 +78,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Ventas responde solo lo que toma; audios transcritos; nombre para clientes; respuestas rápidas | b4416cb |
 | La IA atiende primero y ventas toma el chat cuando la IA lo pasa | 64011d0 |
 | Fotos del catálogo, respuesta a los 30 s y buscador de chats | f87c60a |
+| La IA responde a los 60 s (antes 30) para que no se vea automática: `RESPONDER_A_LOS_MS` en `asesora.ts` y `maxDuration` 300 en el webhook | (ver git log, 7-dic) |
 | Resumen del día y reclasificación | db4561d |
 | "Sin leer" combinable con "Mías"; no marcar como leído el chat de otra persona | a7f0562 |
 | Responder un chat lo deja leído y se limpian los viejos (migración `20261128010000`) | 19a0ddc |

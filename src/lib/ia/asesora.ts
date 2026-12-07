@@ -23,7 +23,7 @@ const modeloGratis = () => {
   return v && v !== "ninguno" ? v : null;
 };
 const ESPERA_MS = 8_000; // los clientes suelen mandar varios mensajes seguidos
-const RESPONDER_A_LOS_MS = 30_000; // pedido de Allan (23-nov): responder ~30 s después, para darle aire al cliente
+const RESPONDER_A_LOS_MS = 60_000; // pedido de Allan (7-dic, antes 30 s): que no se vea como respuesta automática
 const ESCRIBIENDO_MS = 7_000; // "escribiendo…" antes de que salga la respuesta
 const EDAD_MAXIMA_MS = 10 * 60_000; // no contestar mensajes viejos (reprocesos, historial)
 const MAX_VUELTAS = 4;
@@ -575,7 +575,7 @@ export async function responderConIA(messageId: string, opciones: { esperaMs?: n
 
     d = await pensar({ turnos, canal: conv.canal.platform, nombre: conv.contacto.name, etapa: conv.contacto.stage });
 
-    // Para que no se vea automatizado: la respuesta sale unos 30 s después del mensaje del cliente
+    // Para que no se vea automatizado: la respuesta sale unos 60 s después del mensaje del cliente
     // (la espera inicial y lo que tardó en pensar ya cuentan).
     // Los últimos segundos el cliente ve "escribiendo…" (y su mensaje queda leído en la red social).
     const faltan = Math.min(RESPONDER_A_LOS_MS, RESPONDER_A_LOS_MS - (Date.now() - new Date(msg.created_at).getTime()));

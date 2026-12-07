@@ -6,7 +6,8 @@ import { retomarConversaciones } from "@/lib/ia/retomar";
 import { revisarComentariosPendientes } from "@/lib/inbox/respondible";
 
 // La asesora IA espera unos segundos por si el cliente sigue escribiendo y luego piensa y envía.
-export const maxDuration = 120;
+// (60 s de pausa + pensar + fotos, y a veces la revisión de comentarios.)
+export const maxDuration = 300;
 
 // Webhook de Zernio. Flujo:
 // 1. Valida la firma HMAC del cuerpo crudo (si no coincide: 401, no se guarda nada).
