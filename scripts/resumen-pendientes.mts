@@ -52,7 +52,8 @@ const porVendedora = (ventas ?? [])
     return `• *${v.public_name ?? v.display_name}:* ${chats.length} chats (${chats.filter(soloPlantilla).length} solo con plantilla) y ${de("comment", v.id).length} comentarios`;
   });
 const listos = filas.filter((c) => c.kind === "dm" && c.ai_mode === "handoff" && !c.assigned_to && !c.no_respondible);
-const recientes = listos.filter((c) => c.last_inbound_at && horas(c) < 24).length;
+// Antigüedad según el último mensaje del cliente.
+const entre = (desde: number, hasta: number) => listos.filter((c) => c.last_inbound_at && horas(c) >= desde * 24 && horas(c) < hasta * 24).length;
 const libres = de("dm", null);
 
 console.log(`*Resumen CRM Yesandy*
@@ -63,6 +64,9 @@ ${porVendedora.join("\n") || "• Nada pendiente"}
 • *Sin asignar:* ${libres.length} chats (${libres.filter((c) => c.ai_attending).length} los tiene la IA) y ${de("comment", null).length} comentarios
 
 *Listos para tomar por ventas:* ${listos.length}
-• De las últimas 24 horas: ${recientes}
+• Menos de 24 horas: ${entre(0, 1)}
+• De 1 a 3 días: ${entre(1, 3)}
+• De 3 a 7 días: ${entre(3, 7)}
+• Más de 7 días: ${entre(7, Infinity)}
 
 *No se pueden responder (no cuentan):* ${esperan.length - pendientes.length}`);
