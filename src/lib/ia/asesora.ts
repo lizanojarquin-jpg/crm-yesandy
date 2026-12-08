@@ -367,6 +367,7 @@ export async function pensar(p: {
   let costo = 0;
   const busquedas: string[] = [];
   const modelos: string[] = [];
+  const enredos: string[] = [];
   for (let vuelta = 1; vuelta <= MAX_VUELTAS; vuelta++) {
     // En la última vuelta ya no se ofrece buscar: tiene que responder (y ya no se arriesga con el gratis).
     const ultima = vuelta === MAX_VUELTAS;
@@ -376,7 +377,6 @@ export async function pensar(p: {
     const r = await chatConHerramientas({ model, respaldo, messages, tools });
     costo += r.costo ?? 0;
     if (r.modelo) modelos.push(r.modelo);
-    const fueGratis = Boolean(r.modelo?.endsWith(":free"));
     const final = r.llamadas.find((l) => l.function.name === "responder");
     if (final) {
       const a = leerArgs(final.function.arguments);
@@ -401,10 +401,14 @@ export async function pensar(p: {
       };
     }
     const busca = r.llamadas.filter((l) => l.function.name === "buscar_catalogo");
-    if (!busca.length && fueGratis && pasarAlSiguiente()) {
-      // El gratis se enredó (texto suelto en vez de herramienta): la misma vuelta la hace el pagado.
-      vuelta--;
-      continue;
+    if (!busca.length || ultima) {
+      enredos.push(`${r.modelo ?? model}: ${busca.length ? "siguió buscando" : `texto suelto "${(r.texto ?? "").slice(0, 80)}"`}`);
+      // Se enredó (texto suelto en vez de herramienta, o no para de buscar): la misma vuelta la hace el
+      // modelo siguiente. Insistir con el mismo dejó 70 clientes sin respuesta del 4 al 8 de diciembre.
+      if (pasarAlSiguiente()) {
+        vuelta--;
+        continue;
+      }
     }
     if (!busca.length) {
       // Respondió con texto suelto en vez de usar la herramienta: se le recuerda.
@@ -429,7 +433,7 @@ export async function pensar(p: {
       });
     }
   }
-  throw new Error("La IA no llegó a una respuesta");
+  throw new Error(`La IA no llegó a una respuesta · ${enredos.join(" · ")}`.slice(0, 900));
 }
 
 async function leerConocimiento(): Promise<string> {
