@@ -5,17 +5,20 @@ import type { Filtros } from "./filtros";
 
 // Todas las lecturas usan la sesión del usuario: aplican las reglas RLS.
 
-export async function listarConversaciones(f: Filtros, usuarioId: string) {
+export const POR_PAGINA = 150;
+
+export async function listarConversaciones(f: Filtros, usuarioId: string, esAdmin: boolean) {
   const sb = await createClient();
   let q = sb
     .from("conversations")
     .select(
-      "id, kind, status, unread_count, last_message_at, last_message_preview, last_inbound_at, assigned_to, ai_mode, ai_attending, no_respondible, " +
+      "id, kind, status, unread_count, last_message_at, last_message_preview, last_inbound_at, assigned_to, ai_mode, ai_attending, no_respondible, seguimiento_tipo, seguimiento_motivo, " +
         "contacto:contacts!inner(id, name, phone, stage, stage_pending_review, contact_identities(handle)), " +
         "canal:channel_accounts!inner(platform)",
     )
     .order("last_message_at", { ascending: false, nullsFirst: false })
-    .limit(150);
+    .order("id")
+    .range(((f.pagina ?? 1) - 1) * POR_PAGINA, (f.pagina ?? 1) * POR_PAGINA - 1);
   if (f.buscar) {
     // Al buscar se miran abiertas y cerradas, por nombre o teléfono del cliente.
     q = q.or(`name.ilike.*${f.buscar}*,phone.ilike.*${f.buscar}*`, { referencedTable: "contacto" });
@@ -24,6 +27,10 @@ export async function listarConversaciones(f: Filtros, usuarioId: string) {
   }
   if (f.canal) q = q.eq("canal.platform", f.canal);
   if (f.etapa) q = q.eq("contacto.stage", f.etapa);
+  if (f.lista === "pendientes") q = q.is("sin_contestar", true);
+  if (f.lista === "importante") q = q.not("seguimiento_tipo", "is", null).eq("status", "open").eq("ai_attending", false).is("no_respondible", null);
+  // En las listas de trabajo, ventas ve lo que puede contestar: lo suyo y lo que nadie ha tomado.
+  if (f.lista && !esAdmin) q = q.or(`assigned_to.is.null,assigned_to.eq.${usuarioId}`);
   if (f.bloqueadas) q = q.not("no_respondible", "is", null);
   // Lo que no se puede responder no cuenta como pendiente.
   if (f.sinLeer) q = q.gt("unread_count", 0).is("no_respondible", null);
@@ -49,7 +56,29 @@ export async function contarSinLeer(f: Filtros, usuarioId: string) {
   return count ?? 0;
 }
 
+/** Cuántas hay en «Sin contestar» y en «Seguimiento importante» (lo que cada persona puede contestar). */
+export async function contarListas(f: Filtros, usuarioId: string, esAdmin: boolean) {
+  const sb = await createClient();
+  const base = () => {
+    let q = sb.from("conversations").select("id", { count: "exact" }).eq("status", "open").limit(1);
+    if (!esAdmin) q = q.or(`assigned_to.is.null,assigned_to.eq.${usuarioId}`);
+    if (f.ver === "mias") q = q.eq("assigned_to", usuarioId);
+    if (f.ver === "comentarios") q = q.eq("kind", "comment");
+    if (f.vendedora === "libres") q = q.is("assigned_to", null);
+    else if (f.vendedora) q = q.eq("assigned_to", f.vendedora);
+    return q;
+  };
+  const [pendientes, importante] = await Promise.all([
+    base().is("sin_contestar", true),
+    base().not("seguimiento_tipo", "is", null).eq("ai_attending", false).is("no_respondible", null),
+  ]);
+  return { pendientes: pendientes.count ?? 0, importante: importante.count ?? 0 };
+}
+
 export type ConversacionLista = {
+  /** Por qué está en «Seguimiento importante» (lo decide la IA). */
+  seguimiento_tipo: "promesa" | "casi_venta" | null;
+  seguimiento_motivo: string | null;
   id: string;
   kind: "dm" | "comment";
   status: "open" | "closed";
@@ -88,7 +117,7 @@ export async function obtenerConversacion(id: string) {
   const { data, error } = await sb
     .from("conversations")
     .select(
-      "id, kind, status, unread_count, assigned_to, ai_mode, ai_attending, external_conversation_id, external_post_id, post_permalink, post_preview, last_inbound_at, contact_id, no_respondible, " +
+      "id, kind, status, unread_count, assigned_to, ai_mode, ai_attending, external_conversation_id, external_post_id, post_permalink, post_preview, last_inbound_at, contact_id, no_respondible, seguimiento_tipo, seguimiento_motivo, " +
         "contacto:contacts(id, name, phone, stage, stage_pending_review, notes, follow_up_at, loss_reason, contact_identities(platform, handle)), " +
         "canal:channel_accounts(platform, display_name, zernio_account_id)",
     )
@@ -115,6 +144,8 @@ type PublicacionGuardada = {
 };
 
 export type ConversacionDetalle = {
+  seguimiento_tipo: "promesa" | "casi_venta" | null;
+  seguimiento_motivo: string | null;
   id: string;
   kind: "dm" | "comment";
   status: "open" | "closed";

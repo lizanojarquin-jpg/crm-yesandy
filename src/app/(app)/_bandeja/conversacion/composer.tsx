@@ -11,6 +11,8 @@ import { pedirMicrofono } from "@/lib/microfono";
 import { enviar, escribiendo, prepararSubida, type Estado } from "../acciones";
 import { PlantillaPicker, type PlantillaOpcion } from "./plantilla-picker";
 import { Grabadora } from "./grabadora";
+import { esperarSalientes, mandarTexto } from "./salientes";
+import { ListaSalientes } from "./lista-salientes";
 
 const SIN_NOTA_DE_VOZ = "No se pudo preparar el audio para WhatsApp. Actualiza el sistema del celular y el navegador e intenta de nuevo.";
 
@@ -51,6 +53,10 @@ type Props = {
   vendedora?: string;
   /** Peso máximo de un video en este canal (0 = el canal no recibe videos). */
   limiteVideo?: number;
+  /** Nombre del cliente, para avisar si un mensaje no sale. */
+  cliente: string;
+  /** Últimos mensajes nuestros que ya se ven en el chat. */
+  guardados: string[];
 };
 
 /** Foto o video por enviar. El video se prepara (MP4 y peso del canal) antes de poder enviarse. */
@@ -103,6 +109,8 @@ export function Composer({
   respuestas,
   vendedora,
   limiteVideo = 0,
+  cliente,
+  guardados,
 }: Props) {
   const [texto, setTexto] = useState("");
   const [rapidas, setRapidas] = useState(false);
@@ -170,6 +178,7 @@ export function Composer({
   if (!puede) {
     return (
       <div className="max-h-[60dvh] overflow-y-auto border-t border-border bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <ListaSalientes conversationId={conversationId} guardados={guardados} />
         <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">{aviso}</p>
         {plantillas && (
           <PlantillaPicker conversationId={conversationId} plantillas={plantillas} primerNombre={primerNombre ?? ""} />
@@ -238,14 +247,14 @@ export function Composer({
     }
   }
 
-  async function mandar() {
+  function mandar() {
     if (ocupado || (!texto.trim() && !fotos.length)) return;
     if (fotos.length) return mandarFotos();
-    const fd = new FormData();
-    fd.set("mensaje", texto);
-    fd.set("idem", idem);
-    if (privado) fd.set("privado", "1");
-    startTransition(() => accion(fd));
+    // El texto sale por aparte: la caja queda libre de una vez para seguir escribiendo.
+    mandarTexto({ conversationId, cliente, texto: texto.trim(), privado });
+    setTexto("");
+    setPrivado(false);
+    setProblema(null);
   }
 
   /**
@@ -269,6 +278,7 @@ export function Composer({
     setEnviandoFotos(true);
     setProblema(null);
     try {
+      await esperarSalientes(conversationId);
       for (const grupo of grupos) {
         setProgreso(grupos.length > 1 || grupo.some((f) => f.video) ? `enviando ${hechas + 1} a ${hechas + grupo.length} de ${total}…` : null);
         const rutas = await subir(
@@ -345,6 +355,7 @@ export function Composer({
     }
     const rutas = await subir([audio], "audio");
     if (!rutas) return;
+    await esperarSalientes(conversationId);
     const fd = new FormData();
     fd.set("mensaje", "");
     fd.set("idem", idem);
@@ -467,6 +478,14 @@ export function Composer({
       }}
       className="border-t border-border bg-surface px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:px-4"
     >
+      <ListaSalientes
+        conversationId={conversationId}
+        guardados={guardados}
+        onEditar={(t) => {
+          setTexto((a) => (a.trim() ? `${t}\n${a}` : t));
+          area.current?.focus();
+        }}
+      />
       {aviso && <p className="mb-2 rounded-lg bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200">{aviso}</p>}
 
       {esComentario && (

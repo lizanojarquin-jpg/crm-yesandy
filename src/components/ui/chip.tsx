@@ -23,6 +23,7 @@ export function ChipEnlace({ href, activo, children }: { href: string; activo: b
   return (
     <Link
       href={href}
+      prefetch={false}
       scroll={false}
       aria-current={activo ? "true" : undefined}
       className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap transition ${

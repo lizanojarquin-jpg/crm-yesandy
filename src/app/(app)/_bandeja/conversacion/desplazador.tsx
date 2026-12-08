@@ -19,6 +19,8 @@ export function Desplazador({ children }: { children: ReactNode }) {
     // Las fotos cargan después y cambian la altura.
     const ro = new ResizeObserver(bajar);
     if (contenido.current) ro.observe(contenido.current);
+    // Al mostrar lo que va saliendo, la caja de abajo crece y esta se achica.
+    if (caja.current) ro.observe(caja.current);
     return () => ro.disconnect();
   }, []);
 

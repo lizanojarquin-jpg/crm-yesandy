@@ -83,6 +83,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | "Sin leer" combinable con "Mías"; no marcar como leído el chat de otra persona | a7f0562 |
 | Responder un chat lo deja leído y se limpian los viejos (migración `20261128010000`) | 19a0ddc |
 | Seleccionar varios chats para marcar leídos, asignar o eliminar | 19a0ddc |
+| **Tres listas en la bandeja:** General, Sin contestar (el cliente escribió de último, sin importar la fecha) y Seguimiento importante (la IA marca promesas sin cumplir y ventas casi cerradas; sale al responder o con «Ya lo atendí»). Migración `20261208010000`, `src/lib/ia/seguimiento.ts`, script `revisar-seguimientos.mts` | (ver git log, 8-dic) |
 
 ### Plataforma
 | Qué hace | Commit |
@@ -93,6 +94,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Fotos de productos de la IA servidas desde el bucket público `catalogo` (migración `20261203010000`, script `copiar-fotos-catalogo.mts`); si WhatsApp rechaza una foto, se manda nombre y enlace como texto; el motivo del fallo queda en el mensaje | (ver git log, 3-dic) |
 | Modelos de IA nuevos tras el retiro de `gemini-2.5-flash` en OpenRouter | (ver git log, 3-dic) |
 | **CRM lento:** el tiempo real ya no recarga con cada cambio. Mensaje nuevo del chat abierto: al instante; lo demás, un refresco cada 10 s; los ✓✓ no recargan (`tiempo-real.tsx`) | (ver git log, 3-dic) |
+| **Enviar sin esperar:** el texto sale por `/api/enviar` y la caja queda libre al instante (`salientes.ts`); si falla, queda con Reintentar aunque se cambie de chat. Sin precarga de enlaces, el celular no carga la lista con un chat abierto y `no_respondible()` ya no consulta otra tabla por fila | (ver git log, 8-dic) |
 | **IA más barata:** las instrucciones fijas van en caché (`cache_control`); un modelo gratis (`OPENROUTER_MODEL_GRATIS`, "ninguno" lo apaga) contesta primero si no hay fotos y, si se satura o se enreda, sigue el pagado; el clasificador ya no revisa los mensajes de la IA; cada registro dice qué modelo contestó. Pruebas: de $0,033 a $0,009 en los 12 casos | 70d62c3 |
 | **IA de DeepSeek:** la asesora usa `deepseek/deepseek-v4.1-flash-1017` con Gemini 3 Flash y GPT-4.1 Mini de respaldo; si contesta vacío, repite el siguiente modelo. Toda llamada pide el proveedor más barato que no guarde datos (`provider: {sort: "price", data_collection: "deny"}`). El modelo gratis queda apagado salvo que se configure. Pruebas: de $0,033 (Gemini sin caché) a $0,003 en los 13 casos, con la misma calidad | 0a994a4 |
 | **«La IA no llegó a una respuesta»:** si un modelo contesta texto suelto o no para de buscar, sigue el de respaldo en vez de insistir con el mismo; el registro dice en qué se enredó. Prueba sin gasto: `scripts/prueba-enredo.mts` | (ver git log, 8-dic) |
@@ -103,6 +105,9 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 
 ## 3. Trampas ya conocidas (para no volver a caer)
 
+- **Precarga de `<Link>`:** cada `refresh()` vuelve a pedir todos los enlaces visibles (unas 30 cargas por refresco). En listas que se refrescan solas, `prefetch={false}`.
+- **Las acciones de Next van de una en una por celular:** lo que no debe esperar (enviar texto) va por una ruta, y lo lento dentro de una acción va en `after()`.
+- **Campos calculados en SQL:** con `set search_path` o una subconsulta adentro, Postgres los ejecuta fila por fila. Dejarlos sin eso para que los integre en la consulta.
 - **Facebook manda `""` como id de la publicación** en los comentarios. Usar `||` y no `??`, o todos los comentarios de una persona quedan en un hilo sin publicación.
 - **WhatsApp rechaza el audio M4A del navegador** (error 131053): convertirlo a OGG/Opus.
 - **WhatsApp en coexistencia no manda "visto"** por la API: el estado de leído lo maneja la app del celular. "Escribiendo" sí marca leído.
@@ -145,6 +150,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Avisos claros al fallar la respuesta a un comentario (3-dic) | ✅ | ⏳ pendiente |
 | Lo que no se puede responder no cuenta ni se ofrece para tomar, con nota del motivo (7-dic) | ✅ | ⏳ pendiente |
 | IA más barata: caché, DeepSeek con proveedor más barato y clasificador sin mensajes de la IA (4-dic) | ✅ | ⏳ pendiente (comparte el tope de OpenRouter si usa la misma cuenta) |
+| Tres listas en la bandeja y envío sin esperar (8-dic, migración `20261208010000`) | ✅ | ⏳ pendiente |
 | La IA pasa al modelo de respaldo si el principal se enreda (8-dic) | ✅ | ⏳ pendiente (necesario si usa DeepSeek) |
 | La IA encuentra un jean por su código (26-13315A) además del nombre (TicoMall ad6eb1b) | ⏳ pendiente | ✅ |
 | Instrucciones de la IA con el estilo del dueño: ejemplos reales de sus respuestas, contesta el dato primero (TicoMall ad6eb1b). Para cada cliente nuevo: revisar sus chats contestados a mano y sacar de ahí los ejemplos | ⏳ hacer con los chats de Yesandy | ✅ |

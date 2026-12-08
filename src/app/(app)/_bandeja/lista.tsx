@@ -2,9 +2,9 @@ import Link from "next/link";
 import { Avatar, CanalPunto } from "@/components/ui/avatar";
 import { Chip, ChipEnlace } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
-import { contarSinLeer, listarConversaciones, listarEquipo } from "@/lib/inbox/queries";
+import { contarListas, contarSinLeer, listarConversaciones, listarEquipo, POR_PAGINA } from "@/lib/inbox/queries";
 import { conQs, qs, type Filtros } from "@/lib/inbox/filtros";
-import { nombreContacto, PLATAFORMAS, textoEtapa } from "@/lib/inbox/etiquetas";
+import { nombreContacto, PLATAFORMAS, SEGUIMIENTO, textoEtapa } from "@/lib/inbox/etiquetas";
 import { horaCorta } from "@/lib/formato";
 import { ventanaMensajes } from "@/lib/inbox/ventana";
 import { SelectEtapa } from "./select-etapa";
@@ -26,12 +26,19 @@ export async function ListaConversaciones({
 }) {
   // Solo administración filtra por vendedora.
   const f = esAdmin ? filtros : { ...filtros, vendedora: undefined };
-  const [convs, equipo, sinLeer] = await Promise.all([listarConversaciones(f, usuarioId), listarEquipo(), contarSinLeer(f, usuarioId)]);
+  const [convs, equipo, sinLeer, cuentas] = await Promise.all([
+    listarConversaciones(f, usuarioId, esAdmin),
+    listarEquipo(),
+    contarSinLeer(f, usuarioId),
+    contarListas(f, usuarioId, esAdmin),
+  ]);
   const nombres = new Map(equipo.map((p) => [p.id, p.display_name]));
   const vendedora = f.vendedora === "libres" ? "Sin tomar" : f.vendedora ? nombres.get(f.vendedora) : null;
   const q = qs(f);
   const enlace = (cambios: Partial<Filtros>) => conQs(ruta, qs(f, cambios));
-  const hayFiltros = Boolean(f.canal || f.etapa || f.ver || f.sinLeer || f.cerradas || f.bloqueadas || f.buscar || f.vendedora);
+  // Cambiar de lista quita los filtros que la dejarían vacía.
+  const irALista = (lista: Filtros["lista"]) => enlace({ lista, buscar: undefined, sinLeer: undefined, cerradas: undefined, bloqueadas: undefined });
+  const hayFiltros = Boolean(f.lista || f.canal || f.etapa || f.ver || f.sinLeer || f.cerradas || f.bloqueadas || f.buscar || f.vendedora);
 
   return (
     <SeleccionProvider
@@ -48,10 +55,44 @@ export async function ListaConversaciones({
             {vendedora && <span className="font-normal text-muted"> · {vendedora}</span>}
           </h1>
           <span className="flex shrink-0 items-baseline gap-3 text-xs text-muted">
-            {convs.length === 150 ? "150+" : convs.length} conversaciones
+            {f.pagina ? `Página ${f.pagina}` : `${convs.length === POR_PAGINA ? `${POR_PAGINA}+` : convs.length} conversaciones`}
             {convs.length > 0 && <BotonSeleccionar />}
           </span>
         </div>
+        <nav aria-label="Listas" className="grid grid-cols-3 gap-1 rounded-xl bg-background p-1">
+          {(
+            [
+              [undefined, "General", 0],
+              ["pendientes", "Sin contestar", cuentas.pendientes],
+              ["importante", "Seguimiento importante", cuentas.importante],
+            ] as const
+          ).map(([lista, texto, n]) => {
+            const activa = f.lista === lista;
+            return (
+              <Link
+                key={texto}
+                href={irALista(lista)}
+                prefetch={false}
+                scroll={false}
+                aria-current={activa ? "true" : undefined}
+                className={`flex min-h-11 flex-col items-center justify-center rounded-lg px-1 py-1 text-center text-xs leading-tight font-medium ${
+                  activa ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-surface"
+                }`}
+              >
+                {texto}
+                {n > 0 && <span className={`font-semibold ${activa ? "" : "text-accent"}`}>{n}</span>}
+              </Link>
+            );
+          })}
+        </nav>
+        {f.lista && (
+          <p className="text-xs text-muted">
+            {f.lista === "pendientes"
+              ? "El cliente escribió de último y nadie le ha contestado, sin importar la fecha."
+              : "Clientes a los que les quedamos debiendo algo o que casi compran. Los elige la IA."}
+            {!esAdmin && " Ves los tuyos y los que nadie ha tomado."}
+          </p>
+        )}
         {/* Buscar por nombre o teléfono: conserva los demás filtros. */}
         <form action={ruta} method="get" role="search" className="relative">
           {f.canal && <input type="hidden" name="canal" value={f.canal} />}
@@ -127,10 +168,10 @@ export async function ListaConversaciones({
           <ChipEnlace href={enlace({ ver: f.ver === "comentarios" ? undefined : "comentarios" })} activo={f.ver === "comentarios"}>
             Comentarios
           </ChipEnlace>
-          <ChipEnlace href={enlace({ cerradas: !f.cerradas || undefined })} activo={Boolean(f.cerradas)}>
+          <ChipEnlace href={enlace({ cerradas: !f.cerradas || undefined, lista: undefined })} activo={Boolean(f.cerradas)}>
             Cerradas
           </ChipEnlace>
-          <ChipEnlace href={enlace({ bloqueadas: !f.bloqueadas || undefined, sinLeer: undefined })} activo={Boolean(f.bloqueadas)}>
+          <ChipEnlace href={enlace({ bloqueadas: !f.bloqueadas || undefined, sinLeer: undefined, lista: undefined })} activo={Boolean(f.bloqueadas)}>
             No se pueden responder
           </ChipEnlace>
         </div>
@@ -151,7 +192,7 @@ export async function ListaConversaciones({
 
       {convs.length === 0 ? (
         <EmptyState
-          titulo={f.buscar ? `Ningún chat con «${f.buscar}»` : hayFiltros ? "Nada con estos filtros" : "Todavía no hay conversaciones"}
+          titulo={f.lista && !f.buscar ? "Nada pendiente en esta lista" : f.buscar ? `Ningún chat con «${f.buscar}»` : hayFiltros ? "Nada con estos filtros" : "Todavía no hay conversaciones"}
           descripcion={
             hayFiltros
               ? f.buscar
@@ -172,6 +213,8 @@ export async function ListaConversaciones({
                 <FilaSeleccionable id={c.id}>
                 <Link
                   href={conQs(`/c/${c.id}`, q)}
+                  // Sin precarga: cada refresco volvía a pedir unos 30 chats de una vez y ponía lento el celular.
+                  prefetch={false}
                   aria-current={activa ? "page" : undefined}
                   className={`flex gap-3 border-b border-border/70 px-4 py-3 transition ${
                     activa ? "bg-accent/8" : "hover:bg-background lg:hover:bg-background"
@@ -207,6 +250,11 @@ export async function ListaConversaciones({
                       {c.ai_mode === "handoff" && !c.assigned_to && !c.no_respondible && <Chip tono="aviso">Lista para tomar</Chip>}
                       {atiende && <span className="text-[11px] text-muted">Atiende {atiende}</span>}
                     </div>
+                    {c.seguimiento_tipo && !c.no_respondible && !c.ai_attending && (
+                      <p className="mt-1 line-clamp-3 text-xs text-foreground">
+                        <b>{SEGUIMIENTO[c.seguimiento_tipo]}:</b> {c.seguimiento_motivo}
+                      </p>
+                    )}
                     {c.no_respondible && <p className="mt-1 line-clamp-2 text-xs text-muted">{c.no_respondible}</p>}
                   </div>
                 </Link>
@@ -214,6 +262,22 @@ export async function ListaConversaciones({
               </li>
             );
           })}
+          {(f.pagina || convs.length === POR_PAGINA) && (
+            <li className="flex justify-between px-4 py-4 text-sm font-medium text-accent">
+              {f.pagina ? (
+                <Link href={enlace({ pagina: f.pagina > 2 ? f.pagina - 1 : undefined })} prefetch={false}>
+                  ← Anteriores
+                </Link>
+              ) : (
+                <span />
+              )}
+              {convs.length === POR_PAGINA && (
+                <Link href={enlace({ pagina: (f.pagina ?? 1) + 1 })} prefetch={false}>
+                  Ver más →
+                </Link>
+              )}
+            </li>
+          )}
         </ul>
       )}
     </div>

@@ -27,6 +27,7 @@ export function NavLinks({
         <Link
           key={href}
           href={href}
+          prefetch={false}
           aria-current={activo ? "page" : undefined}
           className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${activo ? "text-accent" : "text-muted"}`}
         >
@@ -39,6 +40,7 @@ export function NavLinks({
       <Link
         key={href}
         href={href}
+        prefetch={false}
         aria-current={activo ? "page" : undefined}
         className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${activo ? "bg-accent/10 text-accent" : "text-muted hover:bg-background hover:text-foreground"}`}
       >

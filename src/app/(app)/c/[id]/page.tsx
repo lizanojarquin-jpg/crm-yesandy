@@ -6,12 +6,12 @@ import { listarEquipo, listarMensajes, listarRespuestasRapidas, obtenerConversac
 import { leerAjustesIA } from "@/lib/ia/asesora";
 import { AvisoTraspaso } from "../../_bandeja/conversacion/traspaso";
 import { ControlIA } from "../../_bandeja/conversacion/control-ia";
-import { nombreContacto, plataforma } from "@/lib/inbox/etiquetas";
+import { nombreContacto, plataforma, SEGUIMIENTO } from "@/lib/inbox/etiquetas";
 import { ventanaMensajes } from "@/lib/inbox/ventana";
 import { plantillasUsables } from "@/lib/inbox/plantillas";
 import { Avatar } from "@/components/ui/avatar";
 import { BandejaShell } from "../../_bandeja/shell";
-import { cambiarEstado, liberarParaVentas, tomar } from "../../_bandeja/acciones";
+import { cambiarEstado, liberarParaVentas, quitarSeguimiento, tomar } from "../../_bandeja/acciones";
 import { MarcoConversacion } from "../../_bandeja/conversacion/marco";
 import { Desplazador } from "../../_bandeja/conversacion/desplazador";
 import { Mensajes } from "../../_bandeja/conversacion/mensajes";
@@ -132,6 +132,18 @@ export default async function ConversacionPage({
           <b>🚫 No se puede responder desde el CRM.</b> {conv.no_respondible} No cuenta como pendiente.
         </p>
       )}
+      {conv.seguimiento_tipo && !conv.no_respondible && !conv.ai_attending && (
+        <div role="note" className="flex items-center gap-3 border-b border-border bg-accent/8 px-4 py-2 text-sm">
+          <p className="min-w-0 flex-1">
+            <b>{SEGUIMIENTO[conv.seguimiento_tipo]}:</b> {conv.seguimiento_motivo}
+          </p>
+          {(puedeResponder || !conv.assigned_to) && (
+            <form action={quitarSeguimiento.bind(null, conv.id)}>
+              <button className="h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium whitespace-nowrap">Ya lo atendí</button>
+            </form>
+          )}
+        </div>
+      )}
       {esComentario && conv.publicacion && (
         <PublicacionDelComentario p={conv.publicacion} enlace={enlacePublicacion} canal={canal.texto} />
       )}
@@ -173,6 +185,8 @@ export default async function ConversacionPage({
               primerNombre={primerNombre(conv.contacto.name)}
               respuestas={respuestas}
               vendedora={miNombre}
+              cliente={nombre}
+              guardados={mensajes.filter((m) => m.direction === "outbound").slice(-20).map((m) => m.id)}
               limiteVideo={esComentario ? 0 : (LIMITE_VIDEO[conv.canal.platform] ?? 0)}
             />
           ) : (

@@ -166,7 +166,7 @@ export default async function SeguimientoPage({
                   <Avatar nombre={nombre} canal={c.canal.platform} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
-                      <Link href={`/c/${c.id}`} className={ENLACE_FILA}>
+                      <Link prefetch={false} href={`/c/${c.id}`} className={ENLACE_FILA}>
                         {nombre}
                       </Link>
                       <span className="ml-auto shrink-0 text-xs text-muted">{horaCorta(t.created_at)}</span>
@@ -240,7 +240,7 @@ function Seccion({
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2">
                   {ultima ? (
-                    <Link href={`/c/${ultima.id}`} className={ENLACE_FILA}>
+                    <Link prefetch={false} href={`/c/${ultima.id}`} className={ENLACE_FILA}>
                       {nombre}
                     </Link>
                   ) : (

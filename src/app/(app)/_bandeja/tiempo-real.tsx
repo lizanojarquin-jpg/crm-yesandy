@@ -63,10 +63,14 @@ export function TiempoReal({ abierta }: { abierta?: string }) {
     // el celular recupere la internet (justo al volver suele fallar la primera conexión).
     const alVolver = () => document.visibilityState === "visible" && refrescar(1200, 0);
     const alConectar = () => pendiente && refrescar(800, 0);
+    // Un mensaje propio acaba de salir: se muestra ya.
+    const alEnviar = () => refrescar(0, 0);
+    window.addEventListener("crm:refrescar", alEnviar);
     document.addEventListener("visibilitychange", alVolver);
     window.addEventListener("online", alConectar);
     return () => {
       clearTimeout(t);
+      window.removeEventListener("crm:refrescar", alEnviar);
       document.removeEventListener("visibilitychange", alVolver);
       window.removeEventListener("online", alConectar);
       sb.removeChannel(canal);

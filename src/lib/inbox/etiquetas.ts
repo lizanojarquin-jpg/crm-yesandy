@@ -40,3 +40,6 @@ export function iniciales(nombre: string) {
   if (nombre.startsWith("+")) return "#";
   return ((letra(partes[0]) || "?") + letra(partes[1])).toUpperCase();
 }
+
+/** Por qué está en «Seguimiento importante». */
+export const SEGUIMIENTO = { promesa: "📌 Quedamos en algo", casi_venta: "💰 Casi compra" } as const;

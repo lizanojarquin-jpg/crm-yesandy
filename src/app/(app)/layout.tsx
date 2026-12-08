@@ -29,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface/95 px-4 py-3 backdrop-blur md:hidden">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Yesandy</p>
         <div className="flex items-center gap-3">
-          <Link href="/avisos" aria-label="Avisos" className="text-muted">
+          <Link href="/avisos" prefetch={false} aria-label="Avisos" className="text-muted">
             <IconoCampana />
           </Link>
           <form action={cerrarSesion}>
@@ -58,10 +58,10 @@ function UsuarioPie({ nombre, rol }: { nombre: string; rol: string }) {
     <div className="border-t border-border px-5 py-4">
       <p className="text-sm font-medium">{nombre}</p>
       <p className="text-xs text-muted">{rol === "admin" ? "Administrador" : "Vendedora"}</p>
-      <Link href="/bienvenida" className="mt-3 block text-sm text-muted hover:text-foreground">
+      <Link href="/bienvenida" prefetch={false} className="mt-3 block text-sm text-muted hover:text-foreground">
         Mi nombre para clientes
       </Link>
-      <Link href="/avisos" className="mt-2 flex items-center gap-2 text-sm text-muted hover:text-foreground">
+      <Link href="/avisos" prefetch={false} className="mt-2 flex items-center gap-2 text-sm text-muted hover:text-foreground">
         <IconoCampana /> Avisos
       </Link>
       <form action={cerrarSesion} className="mt-2">
