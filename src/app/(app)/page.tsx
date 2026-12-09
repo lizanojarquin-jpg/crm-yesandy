@@ -1,4 +1,5 @@
 import { getUsuarioActual } from "@/lib/auth";
+import { supervisaVentas } from "@/lib/usuarios";
 import { leerFiltros } from "@/lib/inbox/filtros";
 import { BandejaShell } from "./_bandeja/shell";
 
@@ -12,7 +13,7 @@ export default async function BandejaPage({
   const usuario = await getUsuarioActual();
   const filtros = leerFiltros(await searchParams);
   return (
-    <BandejaShell filtros={filtros} usuarioId={usuario.id} ruta="/" esAdmin={usuario.rol === "admin"}>
+    <BandejaShell filtros={filtros} usuarioId={usuario.id} ruta="/" esAdmin={supervisaVentas(usuario.rol)}>
       <div className="hidden items-center justify-center lg:flex">
         <div className="text-center">
           <p className="font-medium">Elige una conversación</p>

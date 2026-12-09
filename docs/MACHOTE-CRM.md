@@ -36,6 +36,8 @@ Lo que se hace fuera del código. Lo de Meta y WhatsApp lo hace el dueño de la 
    - Activar que la app pueda tomar el control de las conversaciones, si aparece la opción.
 7. **Meta:** apagar las respuestas automáticas de la página antes de encender la IA, para que no contesten dos.
 8. **Usuarios:** `npm run crear-usuarios`. Los PIN los pone el dueño, nunca se guardan en el código.
+   - Roles: `admin` (todo), `supervisor` (supervisora de ventas) y `seller` (vendedora). Para cambiar el rol de alguien sin tocar su PIN:
+     `scripts/cambiar-rol.mts "Ventas 4" supervisor`. Ve el cambio al volver a entrar (o en menos de 1 hora).
 9. **Asesora IA:** escribir sus instrucciones, catálogo, información del negocio (pagos, horario, envíos) y respuestas rápidas.
    - Encenderla primero en "Solo pruebas".
    - Ojo: "retomar clientes que esperan" usa el horario del negocio; revisarlo en cada copia.
@@ -83,6 +85,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | "Sin leer" combinable con "Mías"; no marcar como leído el chat de otra persona | a7f0562 |
 | Responder un chat lo deja leído y se limpian los viejos (migración `20261128010000`) | 19a0ddc |
 | Seleccionar varios chats para marcar leídos, asignar o eliminar | 19a0ddc |
+| **Rol supervisora de ventas** (`supervisor`): ve y maneja todos los chats como administración (responder, tomar, asignar o quitar a quien atiende, editar fichas, liberar para ventas, filtrar por vendedora en Bandeja y Seguimiento) y recibe el aviso cuando la IA falla. No entra a Entrenar IA ni a Configuración, no corrige respuestas de la IA, no marca contactos de prueba, no elimina chats ni ve el costo de la IA. Pantalla nueva **Resumen** (administración y supervisión): pendientes ahora y cómo va el día (lo mismo que `resumen-pendientes.mts` y `resumen-dia.mts`, ahora en `src/lib/resumen/`), con «Copiar para WhatsApp» y accesos a los chats y el seguimiento de cada persona. Migración `20261209010000`, script `cambiar-rol.mts` | (ver git log, 9-dic) |
 | **Tres listas en la bandeja:** General, Sin contestar (el cliente escribió de último, sin importar la fecha) y Seguimiento importante (la IA marca promesas sin cumplir y ventas casi cerradas; sale al responder o con «Ya lo atendí»). Migración `20261208010000`, `src/lib/ia/seguimiento.ts`, script `revisar-seguimientos.mts` | (ver git log, 8-dic) |
 
 ### Plataforma
@@ -148,6 +151,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Fotos de la IA desde el bucket `catalogo` y respaldo en texto (3-dic) | ✅ | ⏳ pendiente (revisar si sus fotos de /catalogo-foto también fallan) |
 | CRM más rápido: tiempo real sin recargas de más (3-dic) | ✅ | ⏳ pendiente (mismo cambio en `tiempo-real.tsx` y `shell.tsx`) |
 | Avisos claros al fallar la respuesta a un comentario (3-dic) | ✅ | ⏳ pendiente |
+| Rol supervisora de ventas y pantalla Resumen (9-dic) | ✅ (Ventas 4) | ⏳ evaluar (código, migración `20261209010000` y `cambiar-rol.mts`) |
 | Lo que no se puede responder no cuenta ni se ofrece para tomar, con nota del motivo (7-dic) | ✅ | ⏳ pendiente |
 | IA más barata: caché, DeepSeek con proveedor más barato y clasificador sin mensajes de la IA (4-dic) | ✅ | ⏳ pendiente (comparte el tope de OpenRouter si usa la misma cuenta) |
 | Tres listas en la bandeja y envío sin esperar (8-dic, migración `20261208010000`) | ✅ | ⏳ pendiente |

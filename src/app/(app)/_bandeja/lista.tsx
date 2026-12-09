@@ -7,6 +7,7 @@ import { conQs, qs, type Filtros } from "@/lib/inbox/filtros";
 import { nombreContacto, PLATAFORMAS, SEGUIMIENTO, textoEtapa } from "@/lib/inbox/etiquetas";
 import { horaCorta } from "@/lib/formato";
 import { ventanaMensajes } from "@/lib/inbox/ventana";
+import { getUsuarioActual } from "@/lib/auth";
 import { SelectEtapa } from "./select-etapa";
 import { SelectVendedora } from "./select-vendedora";
 import { BotonSeleccionar, FilaSeleccionable, SeleccionProvider } from "./seleccion";
@@ -24,7 +25,8 @@ export async function ListaConversaciones({
   ruta: string;
   esAdmin: boolean;
 }) {
-  // Solo administración filtra por vendedora.
+  // esAdmin = administración o supervisión: ven todo y filtran por vendedora. Eliminar chats, solo administración.
+  const puedeEliminar = (await getUsuarioActual()).rol === "admin";
   const f = esAdmin ? filtros : { ...filtros, vendedora: undefined };
   const [convs, equipo, sinLeer, cuentas] = await Promise.all([
     listarConversaciones(f, usuarioId, esAdmin),
@@ -44,6 +46,7 @@ export async function ListaConversaciones({
     <SeleccionProvider
       ids={convs.map((c) => c.id)}
       esAdmin={esAdmin}
+      puedeEliminar={puedeEliminar}
       usuarioId={usuarioId}
       equipo={equipo.map((p) => ({ id: p.id, display_name: p.display_name }))}
     >

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { nombreConfirmado } from "@/lib/nombre-cliente";
 import { NavLinks } from "./nav-links";
+import { textoRol } from "@/lib/usuarios";
 import { FranjaAvisos } from "./avisos/gestor";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -20,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <p className="text-sm text-muted">CRM</p>
         </div>
         <nav className="flex flex-1 flex-col gap-1 px-3">
-          <NavLinks esAdmin={usuario.rol === "admin"} variante="lateral" />
+          <NavLinks rol={usuario.rol} variante="lateral" />
         </nav>
         <UsuarioPie nombre={usuario.nombre} rol={usuario.rol} />
       </aside>
@@ -47,7 +48,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       {/* Menú inferior en celular */}
       <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
-        <NavLinks esAdmin={usuario.rol === "admin"} variante="inferior" />
+        <NavLinks rol={usuario.rol} variante="inferior" />
       </nav>
     </div>
   );
@@ -57,7 +58,7 @@ function UsuarioPie({ nombre, rol }: { nombre: string; rol: string }) {
   return (
     <div className="border-t border-border px-5 py-4">
       <p className="text-sm font-medium">{nombre}</p>
-      <p className="text-xs text-muted">{rol === "admin" ? "Administrador" : "Vendedora"}</p>
+      <p className="text-xs text-muted">{textoRol(rol)}</p>
       <Link href="/bienvenida" prefetch={false} className="mt-3 block text-sm text-muted hover:text-foreground">
         Mi nombre para clientes
       </Link>

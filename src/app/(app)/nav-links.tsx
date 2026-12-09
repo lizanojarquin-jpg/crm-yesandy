@@ -3,22 +3,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const ITEMS = [
-  { href: "/", label: "Bandeja", icono: IconoBandeja, soloAdmin: false },
-  { href: "/seguimiento", label: "Seguimiento", icono: IconoSeguimiento, soloAdmin: false },
-  { href: "/entrenar", label: "Entrenar IA", icono: IconoEntrenar, soloAdmin: true },
-  { href: "/configuracion", label: "Configuración", icono: IconoAjustes, soloAdmin: true },
+import type { Rol } from "@/lib/usuarios";
+
+// Quién ve cada sección: todos, administración y supervisión, o solo administración.
+const ITEMS: { href: string; label: string; icono: () => React.ReactNode; roles: Rol[] }[] = [
+  { href: "/", label: "Bandeja", icono: IconoBandeja, roles: ["admin", "supervisor", "seller"] },
+  { href: "/seguimiento", label: "Seguimiento", icono: IconoSeguimiento, roles: ["admin", "supervisor", "seller"] },
+  { href: "/resumen", label: "Resumen", icono: IconoResumen, roles: ["admin", "supervisor"] },
+  { href: "/entrenar", label: "Entrenar IA", icono: IconoEntrenar, roles: ["admin"] },
+  { href: "/configuracion", label: "Configuración", icono: IconoAjustes, roles: ["admin"] },
 ];
 
 export function NavLinks({
-  esAdmin,
+  rol,
   variante,
 }: {
-  esAdmin: boolean;
+  rol: Rol;
   variante: "lateral" | "inferior";
 }) {
   const path = usePathname();
-  const items = ITEMS.filter((i) => !i.soloAdmin || esAdmin);
+  const items = ITEMS.filter((i) => i.roles.includes(rol));
 
   return items.map(({ href, label, icono: Icono }) => {
     const activo = href === "/" ? path === "/" : path.startsWith(href);
@@ -75,6 +79,16 @@ function IconoSeguimiento() {
     <svg {...svg}>
       <path d="M9 11l3 3 8-8" />
       <path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" />
+    </svg>
+  );
+}
+function IconoResumen() {
+  return (
+    <svg {...svg}>
+      <path d="M4 20V10" />
+      <path d="M10 20V4" />
+      <path d="M16 20v-7" />
+      <path d="M22 20H2" />
     </svg>
   );
 }

@@ -18,12 +18,14 @@ const Seleccion = createContext<Ctx | null>(null);
 export function SeleccionProvider({
   ids,
   esAdmin,
+  puedeEliminar,
   usuarioId,
   equipo,
   children,
 }: {
   ids: string[];
   esAdmin: boolean;
+  puedeEliminar: boolean;
   usuarioId: string;
   equipo: { id: string; display_name: string }[];
   children: ReactNode;
@@ -135,7 +137,7 @@ export function SeleccionProvider({
                 Tomarlas yo
               </button>
             )}
-            {esAdmin && (
+            {puedeEliminar && (
               <button type="button" disabled={!n || pendiente} onClick={eliminar} className={`${boton} border-danger/40 text-danger`}>
                 Eliminar
               </button>

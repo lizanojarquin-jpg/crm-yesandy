@@ -10,6 +10,7 @@ export function ControlIA({
   modoGlobal,
   esPrueba,
   esAdmin,
+  supervisa,
   aiAttending,
 }: {
   conversationId: string;
@@ -18,7 +19,10 @@ export function ControlIA({
   aiMode: "on" | "off" | "handoff";
   modoGlobal: ModoIA;
   esPrueba: boolean;
+  /** Solo administración: contactos de prueba de la IA. */
   esAdmin: boolean;
+  /** Administración o supervisión: liberar para ventas. */
+  supervisa: boolean;
   aiAttending: boolean;
 }) {
   let estado: string;
@@ -41,7 +45,7 @@ export function ControlIA({
               {aiMode === "on" ? "Apagar IA aquí" : "Volver a encender IA aquí"}
             </button>
           </form>
-          {esAdmin && aiAttending && (
+          {supervisa && aiAttending && (
             <form action={liberarParaVentas.bind(null, conversationId)}>
               <button className="h-9 rounded-lg border border-accent px-3 text-sm font-medium text-accent">Liberar para ventas</button>
             </form>

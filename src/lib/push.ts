@@ -111,11 +111,11 @@ export async function avisarTraspaso(conversationId: string, motivo: string) {
   );
 }
 
-/** La IA no pudo responder: el chat sigue bloqueado para ventas, así que se avisa solo a administración. */
+/** La IA no pudo responder: el chat sigue bloqueado para ventas, así que se avisa a administración y supervisión. */
 export async function avisarFallaIA(conversationId: string) {
   const c = await conversacion(conversationId);
   if (!c) return;
-  const { data: admins } = await createAdminClient().from("profiles").select("id").eq("role", "admin").eq("active", true);
+  const { data: admins } = await createAdminClient().from("profiles").select("id").in("role", ["admin", "supervisor"]).eq("active", true);
   if (!admins?.length) return;
   await avisar(
     {

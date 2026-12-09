@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getUsuarioActual } from "@/lib/auth";
+import { supervisaVentas } from "@/lib/usuarios";
 import { conQs, leerFiltros, qs } from "@/lib/inbox/filtros";
 import { listarEquipo, listarMensajes, listarRespuestasRapidas, obtenerConversacion, traspasoAbierto, ultimoComentario } from "@/lib/inbox/queries";
 import { leerAjustesIA } from "@/lib/ia/asesora";
@@ -58,8 +59,9 @@ export default async function ConversacionPage({
     listarRespuestasRapidas(),
   ]);
   const nombres = new Map(equipo.map((p) => [p.id, p.display_name]));
-  const esAdmin = usuario.rol === "admin";
-  // Todas ven todas las conversaciones, pero solo responde quien la tomó (o administración).
+  // esAdmin aquí = administración o supervisión (todo lo de ventas). Entrenar la IA es solo de administración.
+  const esAdmin = supervisaVentas(usuario.rol);
+  // Todas ven todas las conversaciones, pero solo responde quien la tomó (o administración / supervisión).
   const puedeResponder = esAdmin || conv.assigned_to === usuario.id;
   const miNombre = equipo.find((p) => p.id === usuario.id)?.public_name ?? "";
 
@@ -159,7 +161,7 @@ export default async function ConversacionPage({
       )}
       {traspaso && <AvisoTraspaso traspaso={traspaso} />}
       <Desplazador key={conv.id}>
-        <Mensajes mensajes={mensajes} nombres={nombres} esAdmin={esAdmin} />
+        <Mensajes mensajes={mensajes} nombres={nombres} esAdmin={usuario.rol === "admin"} />
       </Desplazador>
       <MarcarLeida id={conv.id} sinLeer={conv.unread_count} />
     </>
@@ -230,6 +232,7 @@ export default async function ConversacionPage({
                   modoGlobal={ajustesIA.modo}
                   esPrueba={ajustesIA.contactosPrueba.includes(conv.contacto.id)}
                   esAdmin={usuario.rol === "admin"}
+                  supervisa={esAdmin}
                   aiAttending={conv.ai_attending}
                 />
               }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getUsuarioActual } from "@/lib/auth";
+import { supervisaVentas } from "@/lib/usuarios";
 import { createClient } from "@/lib/supabase/server";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, ChipEnlace } from "@/components/ui/chip";
@@ -42,7 +43,7 @@ export default async function SeguimientoPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const usuario = await getUsuarioActual();
-  const esAdmin = usuario.rol === "admin";
+  const esAdmin = supervisaVentas(usuario.rol);
   const sp = await searchParams;
   // Administración puede ver el seguimiento de una sola persona del equipo (o lo que nadie tomó).
   const vendedora = esAdmin ? leerVendedora(Array.isArray(sp.vendedora) ? sp.vendedora[0] : sp.vendedora) : undefined;

@@ -2,7 +2,8 @@
 
 import { after } from "next/server";
 import { refresh } from "next/cache";
-import { getUsuarioActual, requireAdmin } from "@/lib/auth";
+import { getUsuarioActual, requireAdmin, requireSupervision } from "@/lib/auth";
+import { supervisaVentas } from "@/lib/usuarios";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markConversationRead, sendTemplate, vistoYEscribiendo } from "@/lib/zernio/client";
@@ -111,7 +112,7 @@ export async function quitarSeguimiento(conversationId: string) {
   const usuario = await getUsuarioActual();
   const admin = createAdminClient();
   const { data: c } = await admin.from("conversations").select("assigned_to, last_message_at").eq("id", conversationId).maybeSingle();
-  if (!c || (usuario.rol !== "admin" && c.assigned_to && c.assigned_to !== usuario.id)) return;
+  if (!c || (!supervisaVentas(usuario.rol) && c.assigned_to && c.assigned_to !== usuario.id)) return;
   await admin
     .from("conversations")
     .update({ seguimiento_tipo: null, seguimiento_motivo: null, seguimiento_revisado: c.last_message_at })
@@ -221,7 +222,7 @@ export async function marcarLeidasVarias(ids: string[]): Promise<ResultadoVarias
   if (!lista.length) return { ok: false, mensaje: "No elegiste conversaciones." };
   const sb = await createClient();
   let q = sb.from("conversations").update({ unread_count: 0 }).in("id", lista).gt("unread_count", 0);
-  if (usuario.rol !== "admin") q = q.or(`assigned_to.is.null,assigned_to.eq.${usuario.id}`);
+  if (!supervisaVentas(usuario.rol)) q = q.or(`assigned_to.is.null,assigned_to.eq.${usuario.id}`);
   const { data, error } = await q.select("id, kind, external_conversation_id, canal:channel_accounts(zernio_account_id)").returns<
     { id: string; kind: string; external_conversation_id: string; canal: { zernio_account_id: string } }[]
   >();
@@ -235,7 +236,7 @@ export async function marcarLeidasVarias(ids: string[]): Promise<ResultadoVarias
   }
   refresh();
   const n = data?.length ?? 0;
-  const saltadas = usuario.rol !== "admin" && n < lista.length ? " Las que atiende otra persona siguen sin leer para ella." : "";
+  const saltadas = !supervisaVentas(usuario.rol) && n < lista.length ? " Las que atiende otra persona siguen sin leer para ella." : "";
   return { ok: true, mensaje: n === 1 ? "1 conversación marcada como leída." + saltadas : `${n} conversaciones marcadas como leídas.${saltadas}` };
 }
 
@@ -248,8 +249,8 @@ export async function asignarVarias(ids: string[], perfilId: string | null): Pro
   const lista = idsValidos(ids);
   if (!lista.length) return { ok: false, mensaje: "No elegiste conversaciones." };
   if (perfilId !== null && !UUID.test(perfilId)) return { ok: false, mensaje: "Persona no válida." };
-  const esAdmin = usuario.rol === "admin";
-  if (!esAdmin && perfilId !== usuario.id) return { ok: false, mensaje: "Solo administración asigna a otra persona." };
+  const esAdmin = supervisaVentas(usuario.rol);
+  if (!esAdmin && perfilId !== usuario.id) return { ok: false, mensaje: "Solo administración o supervisión asigna a otra persona." };
 
   const sb = await createClient();
   if (perfilId) {
@@ -323,10 +324,10 @@ export async function escribiendo(conversationId: string) {
   after(() => vistoYEscribiendo(conv.external_conversation_id, conv.canal.zernio_account_id));
 }
 
-/** Solo administración asigna a otra persona. (Además lo impide la regla de la base de datos.) */
+/** Solo administración o supervisión asigna a otra persona. (Además lo impide la regla de la base de datos.) */
 export async function asignar(conversationId: string, perfilId: string | null) {
   const usuario = await getUsuarioActual();
-  if (usuario.rol !== "admin" && perfilId !== null && perfilId !== usuario.id) return;
+  if (!supervisaVentas(usuario.rol) && perfilId !== null && perfilId !== usuario.id) return;
   const sb = await createClient();
   await sb.from("conversations").update({ assigned_to: perfilId }).eq("id", conversationId);
   refresh();
@@ -339,24 +340,25 @@ export async function asignar(conversationId: string, perfilId: string | null) {
 export async function tomar(conversationId: string) {
   const usuario = await getUsuarioActual();
   const sb = await createClient();
-  if (usuario.rol !== "admin") {
+  const supervisa = supervisaVentas(usuario.rol);
+  if (!supervisa) {
     // Ventas no toma lo que no se puede responder (la nota en el chat dice por qué).
     const { data: libre } = await sb.from("conversations").select("id").eq("id", conversationId).is("no_respondible", null).maybeSingle();
     if (!libre) return refresh();
   }
   let q = sb.from("conversations").update({ assigned_to: usuario.id }).eq("id", conversationId);
-  if (usuario.rol !== "admin") q = q.is("assigned_to", null).eq("ai_attending", false);
+  if (!supervisa) q = q.is("assigned_to", null).eq("ai_attending", false);
   const { data } = await q.select("id");
   if (data?.length) {
     await tomarTraspasos(conversationId, usuario.id);
-    if (usuario.rol === "admin") await retirarIA(conversationId);
+    if (supervisa) await retirarIA(conversationId);
   }
   refresh();
 }
 
-/** (Administración) Quita el chat a la IA y lo deja disponible para que lo tome ventas. */
+/** (Administración o supervisión) Quita el chat a la IA y lo deja disponible para que lo tome ventas. */
 export async function liberarParaVentas(conversationId: string) {
-  await requireAdmin();
+  const usuario = await requireSupervision();
   const admin = createAdminClient();
   const { data } = await admin
     .from("conversations")
@@ -364,7 +366,7 @@ export async function liberarParaVentas(conversationId: string) {
     .eq("id", conversationId)
     .select("id");
   if (data?.length) {
-    await admin.from("ai_handoffs").insert({ conversation_id: conversationId, reason: "Administración lo liberó para ventas.", summary: {} });
+    await admin.from("ai_handoffs").insert({ conversation_id: conversationId, reason: usuario.rol === "admin" ? "Administración lo liberó para ventas." : "Supervisión lo liberó para ventas.", summary: {} });
     after(() => avisarLiberado(conversationId).catch(() => null));
   }
   refresh();

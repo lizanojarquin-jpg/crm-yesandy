@@ -905,7 +905,7 @@ export type Database = {
       message_direction: "inbound" | "outbound"
       sender_type: "customer" | "ai" | "agent"
       stage_source: "manual" | "ai"
-      user_role: "admin" | "seller"
+      user_role: "admin" | "seller" | "supervisor"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1063,7 +1063,7 @@ export const Constants = {
       message_direction: ["inbound", "outbound"],
       sender_type: ["customer", "ai", "agent"],
       stage_source: ["manual", "ai"],
-      user_role: ["admin", "seller"],
+      user_role: ["admin", "seller", "supervisor"],
     },
   },
 } as const

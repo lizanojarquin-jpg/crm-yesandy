@@ -82,11 +82,11 @@ export function sinPermisoParaResponder(
   usuario: { id: string; rol: string },
   conv: { assigned_to: string | null; ai_attending: boolean },
 ): Estado {
-  if (usuario.rol === "admin" || conv.assigned_to === usuario.id) return null;
+  if (usuario.rol === "admin" || usuario.rol === "supervisor" || conv.assigned_to === usuario.id) return null;
   return {
     ok: false,
     mensaje: conv.assigned_to
-      ? "Esta conversación la atiende otra persona. Solo ella y administración pueden responder."
+      ? "Esta conversación la atiende otra persona. Solo ella, supervisión y administración pueden responder."
       : conv.ai_attending
         ? "La asesora IA está atendiendo a este cliente. Te avisamos cuando esté listo para tomarlo."
         : "Toma la conversación para poder responder.",

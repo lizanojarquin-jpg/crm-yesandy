@@ -13,7 +13,7 @@ const EQUIPO = [
   { nombre: "Ventas 1", rol: "seller" },
   { nombre: "Ventas 2", rol: "seller" },
   { nombre: "Ventas 3", rol: "seller" },
-  { nombre: "Ventas 4", rol: "seller" },
+  { nombre: "Ventas 4", rol: "supervisor" }, // supervisora de ventas (9-dic)
 ];
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

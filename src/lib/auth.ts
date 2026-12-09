@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { Rol } from "@/lib/usuarios";
+import { supervisaVentas, type Rol } from "@/lib/usuarios";
 
 export type UsuarioActual = {
   id: string;
@@ -19,7 +19,7 @@ export const getUsuarioActual = cache(async (): Promise<UsuarioActual> => {
   if (!claims) redirect("/login");
 
   const meta = (claims.app_metadata ?? {}) as { role?: Rol; display_name?: string };
-  if (meta.role !== "admin" && meta.role !== "seller") redirect("/login");
+  if (meta.role !== "admin" && meta.role !== "supervisor" && meta.role !== "seller") redirect("/login");
 
   return {
     id: claims.sub,
@@ -28,6 +28,14 @@ export const getUsuarioActual = cache(async (): Promise<UsuarioActual> => {
   };
 });
 
+/** Administración o supervisora de ventas (todo lo de ventas, nada de IA ni configuración). */
+export async function requireSupervision(): Promise<UsuarioActual> {
+  const usuario = await getUsuarioActual();
+  if (!supervisaVentas(usuario.rol)) redirect("/");
+  return usuario;
+}
+
+/** Solo administración: entrenar la IA y configuración. */
 export async function requireAdmin(): Promise<UsuarioActual> {
   const usuario = await getUsuarioActual();
   if (usuario.rol !== "admin") redirect("/");

@@ -5,7 +5,16 @@
 
 export const DOMINIO_INTERNO = "crm.yesandycr.com";
 
-export type Rol = "admin" | "seller";
+export type Rol = "admin" | "supervisor" | "seller";
+
+/** Administración o supervisora de ventas: ve y maneja todas las conversaciones del equipo. */
+export function supervisaVentas(rol: Rol): boolean {
+  return rol === "admin" || rol === "supervisor";
+}
+
+export function textoRol(rol: string | undefined): string {
+  return rol === "admin" ? "Administrador" : rol === "supervisor" ? "Supervisora de ventas" : rol === "seller" ? "Vendedora" : "Sin rol";
+}
 
 /** "Ventas 1" → "ventas1" (sin tildes, espacios ni símbolos). */
 export function normalizarUsuario(usuario: string): string {

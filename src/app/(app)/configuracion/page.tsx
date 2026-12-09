@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/lib/auth";
+import { textoRol } from "@/lib/usuarios";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Card } from "@/components/ui/card";
 import { CambiarPinForm } from "./cambiar-pin-form";
@@ -42,7 +43,7 @@ export default async function ConfiguracionPage({
               <div>
                 <p className="font-medium">{u.nombre}</p>
                 <p className="text-xs text-muted">
-                  {u.rol === "admin" ? "Administrador" : u.rol === "seller" ? "Vendedora" : "Sin rol"}
+                  {textoRol(u.rol)}
                   {" · "}
                   {u.ultimoIngreso
                     ? `último ingreso ${new Date(u.ultimoIngreso).toLocaleString("es-CR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Costa_Rica" })}`

@@ -59,7 +59,7 @@ export async function Ficha({
           </p>
           {c.follow_up_at && <p className="text-muted">Seguimiento: {fechaLarga(c.follow_up_at)}</p>}
           {c.notes && <p className="whitespace-pre-wrap text-muted">{c.notes}</p>}
-          <p className="text-xs text-muted">Solo quien atiende esta conversación y administración pueden cambiar la ficha.</p>
+          <p className="text-xs text-muted">Solo quien atiende esta conversación, supervisión y administración pueden cambiar la ficha.</p>
         </section>
       )}
 
