@@ -195,6 +195,8 @@ export type Mensaje = {
   }[];
   /** Etapa que la IA detectó con este mensaje como evidencia. */
   evidencia: { to_stage: import("./etiquetas").Etapa; confirmada: boolean } | null;
+  /** Nota para el equipo al pie del mensaje (no le llega al cliente). */
+  nota_interna: string | null;
   /** Ubicación que mandó el cliente (WhatsApp). */
   ubicacion: { latitude: number; longitude: number; name?: string; address?: string } | null;
   /** Mensaje que el cliente (o el equipo) citó al responder. */
@@ -230,7 +232,7 @@ export async function listarMensajes(conversationId: string, opciones: { citas?:
   const { data, error } = await sb
     .from("messages")
     .select(
-      "id, direction, sender_type, sender_profile_id, body, delivery_status, error_message, created_at, " +
+      "id, direction, sender_type, sender_profile_id, body, delivery_status, error_message, created_at, nota_interna, " +
         `external_message_id, reply_to_external_id, location, ad_referral, ${CAMPOS_ADJUNTO}`,
     )
     .eq("conversation_id", conversationId)

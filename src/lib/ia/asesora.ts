@@ -4,8 +4,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { markConversationRead, sendInboxMessage, vistoYEscribiendo } from "@/lib/zernio/client";
 import { chatConHerramientas, type Herramienta, type MensajeChat, type Parte } from "./openrouter";
 import { buscarProductos, CATEGORIAS, productosActivos, type Producto } from "./catalogo";
-import { avisarFallaIA, avisarTraspaso } from "@/lib/push";
+import { avisarApoyoIA, avisarFallaIA, avisarTraspaso } from "@/lib/push";
 import { fotoParaEnviar } from "./foto-catalogo";
+import { pendienteDelCliente, pensarApoyo, puedePreguntarHorarioOUbicacion, type TemaApoyo } from "./apoyo";
 
 // Asesora IA (Fase 6): contesta primero en los mensajes directos como asesora, no como
 // vendedora. Propone prendas del catálogo y pasa a una persona para talla, color y precio.
@@ -266,9 +267,11 @@ export type Decision = {
 /** "modelo: nemotron-3.5-super-vl:free+gemini-3-flash-preview", para ver en los registros cuánto atiende el gratis. */
 export const modelosUsados = (d: Decision) => `modelo: ${[...new Set(d.modelos.map((m) => m.split("/").pop()))].join("+") || "?"}`;
 
-const RESUMEN_VACIO: Resumen ={ para_quien: "", ocasion: "", fecha: "", estilo: "", talla: "", prendas: "", dudas: "" };
+const RESUMEN_VACIO: Resumen = { para_quien: "", ocasion: "", fecha: "", estilo: "", talla: "", prendas: "", dudas: "" };
+const SIN_DECISION: Decision = { texto: "", productos: [], pasar: false, motivo: "", resumen: RESUMEN_VACIO, costo: 0, busquedas: [], modelos: [] };
+const TEMA_NOTA: Record<TemaApoyo, string> = { horario: "el horario", ubicacion: "la ubicación", ambos: "el horario y la ubicación" };
 
-function armarHistorial(turnos: Turno[]): MensajeChat[] {
+export function armarHistorial(turnos: Turno[]): MensajeChat[] {
   // Solo se mandan las fotos de los últimos mensajes del cliente (costo y contexto).
   const conFotos = new Set(
     turnos
@@ -436,9 +439,18 @@ export async function pensar(p: {
   throw new Error(`La IA no llegó a una respuesta · ${enredos.join(" · ")}`.slice(0, 900));
 }
 
-async function leerConocimiento(): Promise<string> {
-  const { data } = await createAdminClient().from("business_knowledge").select("title, content").order("sort_order");
+// El pin (enlaces de Maps y Waze) no va en las instrucciones: se envía tal cual en su propio mensaje.
+const CLAVE_PIN = "pin_ubicacion";
+
+export async function leerConocimiento(): Promise<string> {
+  const { data } = await createAdminClient().from("business_knowledge").select("title, content").neq("key", CLAVE_PIN).order("sort_order");
   return (data ?? []).map((k) => `- ${k.title}: ${k.content}`).join("\n");
+}
+
+/** Mensaje con el pin de la tienda (Entrenar IA → "Pin de ubicación"); null si no está configurado. */
+export async function leerPin(): Promise<string | null> {
+  const { data } = await createAdminClient().from("business_knowledge").select("content").eq("key", CLAVE_PIN).maybeSingle();
+  return data?.content?.trim() || null;
 }
 
 // ---------------------------------------------------------------------
@@ -537,6 +549,69 @@ export async function responderConIA(messageId: string, opciones: { esperaMs?: n
           : c.assigned_to
             ? "la conversación ya la tomó una persona"
             : null;
+  /** La IA no atiende porque el chat es de ventas (no porque alguien la apagó en ese chat o contacto). */
+  const atiendeVentas = (c: Conv) =>
+    c.contacto.ai_enabled && (c.ai_mode === "handoff" || (c.ai_mode === "on" && (Boolean(c.assigned_to) || !ETAPAS_IA.includes(c.contacto.stage))));
+
+  /**
+   * El chat lo atiende ventas, pero si el cliente pregunta el horario o la ubicación la IA contesta
+   * (con el pin) e invita a venir, sin quitarle el chat a nadie. Deja una nota al pie y avisa.
+   */
+  const apoyar = (motivo: string) =>
+    apoyarSinCuidar(motivo).catch((e) => {
+      // Una falla aquí no bloquea nada: el chat sigue con ventas como si la IA no hubiera intervenido.
+      console.error("apoyo a ventas", messageId, e);
+      return terminar("error", `apoyo a ventas: ${e instanceof Error ? e.message : String(e)}`);
+    });
+  const apoyarSinCuidar = async (motivo: string): Promise<string> => {
+    const { turnos } = await historialParaIA(conv!.id);
+    if (!puedePreguntarHorarioOUbicacion(pendienteDelCliente(turnos))) return terminar("omitido", motivo);
+    const [conocimiento, pin] = await Promise.all([leerConocimiento(), leerPin()]);
+    const a = await pensarApoyo({
+      historial: armarHistorial(turnos),
+      conocimiento,
+      tienda: estadoTienda(),
+      canal: CANAL[conv!.canal.platform],
+      nombre: conv!.contacto.name,
+      modelos: [modeloAsesora(), ...RESPALDO],
+    });
+    if (!a.tema) return terminar("omitido", `${motivo} · no pregunta horario ni ubicación`, a.costo);
+    await esperarParaResponder();
+    // Si mientras tanto escribió la vendedora (o el cliente otra vez), ya no hace falta.
+    const { data: ultimoA } = await db
+      .from("messages")
+      .select("id")
+      .eq("conversation_id", conv!.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .single();
+    if (ultimoA?.id !== msg.id) return terminar("omitido", `${motivo} · alguien escribió antes de contestar ${a.tema}`, a.costo);
+    const actual = await cargarConv();
+    if (!actual || actual.ai_mode === "off" || !actual.contacto.ai_enabled) return terminar("omitido", `${motivo} · apagaron la IA en este chat`, a.costo);
+    conv = actual;
+    const conPin = a.tema !== "horario" && pin;
+    const ids = await enviarRespuesta(conv, run.id, { ...SIN_DECISION, texto: a.texto }, conPin ? [pin] : []);
+    const quien = conv.assigned_to
+      ? (await db.from("profiles").select("display_name").eq("id", conv.assigned_to).maybeSingle()).data?.display_name ?? "su vendedora"
+      : null;
+    const nota =
+      `🤖 La IA contestó ${TEMA_NOTA[a.tema]}${conPin ? " y envió el pin" : ""} porque el cliente lo preguntó. ` +
+      (quien ? `La conversación sigue siendo de ${quien}: dale seguimiento para cerrar la venta.` : "La conversación sigue con ventas: dale seguimiento para cerrar la venta.");
+    const ultimoId = ids[ids.length - 1];
+    if (ultimoId) await db.from("messages").update({ nota_interna: nota }).eq("id", ultimoId);
+    await avisarApoyoIA(conv.id, nota).catch((e) => console.error("aviso apoyo", e));
+    return terminar("respondio", `apoyo a ventas (${a.tema}): ${a.texto}${conPin ? " · pin" : ""} · modelo: ${a.modelo ?? "?"}`, a.costo);
+  };
+
+  /** Que la respuesta salga unos 60 s después del mensaje, con "escribiendo…" los últimos segundos. */
+  const esperarParaResponder = async () => {
+    const faltan = Math.min(RESPONDER_A_LOS_MS, RESPONDER_A_LOS_MS - (Date.now() - new Date(msg.created_at).getTime()));
+    if (faltan > 0 && !opciones.esperaMs) {
+      if (faltan > ESCRIBIENDO_MS) await new Promise((r) => setTimeout(r, faltan - ESCRIBIENDO_MS));
+      await vistoYEscribiendo(conv!.external_conversation_id, conv!.canal.zernio_account_id);
+      await new Promise((r) => setTimeout(r, Math.min(faltan, ESCRIBIENDO_MS)));
+    }
+  };
 
   let d: Decision | null = null;
   try {
@@ -557,7 +632,10 @@ export async function responderConIA(messageId: string, opciones: { esperaMs?: n
 
     conv = (await cargarConv()) ?? conv;
     const motivo = noLeToca(conv);
-    if (motivo) return soltar(motivo);
+    if (motivo) {
+      if (atiendeVentas(conv)) return await apoyar(motivo);
+      return soltar(motivo);
+    }
 
     // Últimos mensajes (24 h para saber si una persona está atendiendo).
     const { hist, turnos } = await historialParaIA(conv.id);
@@ -569,7 +647,10 @@ export async function responderConIA(messageId: string, opciones: { esperaMs?: n
         previo?.direction === "inbound" && new Date(m.created_at).getTime() - new Date(previo.created_at).getTime() < AUTOMATICO_MS;
       return !automatico;
     });
-    if (persona) return soltar("una persona del equipo escribió en las últimas 24 h");
+    if (persona) {
+      if (conv.ai_attending) await marcar(false);
+      return await apoyar("una persona del equipo escribió en las últimas 24 h");
+    }
 
     const mensajesIA = hist.filter((m) => m.sender_type === "ai" && new Date(m.created_at).getTime() >= hace24h).length;
     if (mensajesIA >= MAX_MENSAJES_IA_DIA) {
@@ -582,12 +663,7 @@ export async function responderConIA(messageId: string, opciones: { esperaMs?: n
     // Para que no se vea automatizado: la respuesta sale unos 60 s después del mensaje del cliente
     // (la espera inicial y lo que tardó en pensar ya cuentan).
     // Los últimos segundos el cliente ve "escribiendo…" (y su mensaje queda leído en la red social).
-    const faltan = Math.min(RESPONDER_A_LOS_MS, RESPONDER_A_LOS_MS - (Date.now() - new Date(msg.created_at).getTime()));
-    if (faltan > 0 && !opciones.esperaMs) {
-      if (faltan > ESCRIBIENDO_MS) await new Promise((r) => setTimeout(r, faltan - ESCRIBIENDO_MS));
-      await vistoYEscribiendo(conv.external_conversation_id, conv.canal.zernio_account_id);
-      await new Promise((r) => setTimeout(r, Math.min(faltan, ESCRIBIENDO_MS)));
-    }
+    await esperarParaResponder();
 
     // Antes de enviar: si mientras pensaba llegó otro mensaje o alguien tomó la conversación, no se envía.
     const { data: ultimo2 } = await db
@@ -719,8 +795,10 @@ export async function cargarConvIA(conversationId: string) {
   return data;
 }
 
-export async function enviarRespuesta(conv: Conv, runId: string, d: Decision) {
+/** Envía la respuesta (texto, fotos y los textos adicionales, como el pin). Devuelve los ids guardados, en orden. */
+export async function enviarRespuesta(conv: Conv, runId: string, d: Decision, adicionales: string[] = []): Promise<string[]> {
   const db = createAdminClient();
+  const ids: string[] = [];
   const accountId = conv.canal.zernio_account_id;
   // Lo que escribió el cliente queda como visto en la red social (no queda "pendiente" en Meta).
   await markConversationRead(conv.external_conversation_id, accountId).catch((e) => console.error("leído", e));
@@ -750,6 +828,7 @@ export async function enviarRespuesta(conv: Conv, runId: string, d: Decision) {
       )
       .select("id")
       .single();
+    if (data?.id) ids.push(data.id);
     if (imagen && data?.id) {
       const { count } = await db.from("attachments").select("id", { count: "exact", head: true }).eq("message_id", data.id);
       if (!count) await db.from("attachments").insert({ message_id: data.id, type: "image", mime_type: "image/jpeg", external_url: imagen });
@@ -757,7 +836,8 @@ export async function enviarRespuesta(conv: Conv, runId: string, d: Decision) {
   };
 
   await enviar(d.texto);
-  if (!d.productos.length) return;
+  for (const t of adicionales) await enviar(t);
+  if (!d.productos.length) return ids;
   // Una foto que Meta no logra descargar no debe cortar la respuesta: se sigue con las demás
   // y el cliente igual recibe el enlace del producto.
   const foto = async (texto: string | null, imagen: string) => {
@@ -782,6 +862,7 @@ export async function enviarRespuesta(conv: Conv, runId: string, d: Decision) {
     for (const url of fotos) await foto(null, url);
     await enviar(d.productos.map((p) => `• ${p.name}\n${p.product_url}`).join("\n"));
   }
+  return ids;
 }
 
 /**

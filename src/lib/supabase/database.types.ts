@@ -611,6 +611,7 @@ export type Database = {
           external_message_id: string | null
           id: string
           location: Json | null
+          nota_interna: string | null
           reply_to_external_id: string | null
           sender_profile_id: string | null
           sender_type: Database["public"]["Enums"]["sender_type"]
@@ -626,6 +627,7 @@ export type Database = {
           external_message_id?: string | null
           id?: string
           location?: Json | null
+          nota_interna?: string | null
           reply_to_external_id?: string | null
           sender_profile_id?: string | null
           sender_type: Database["public"]["Enums"]["sender_type"]
@@ -641,6 +643,7 @@ export type Database = {
           external_message_id?: string | null
           id?: string
           location?: Json | null
+          nota_interna?: string | null
           reply_to_external_id?: string | null
           sender_profile_id?: string | null
           sender_type?: Database["public"]["Enums"]["sender_type"]

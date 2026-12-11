@@ -128,6 +128,16 @@ export async function avisarFallaIA(conversationId: string) {
   );
 }
 
+/** La IA contestó horario o ubicación en un chat de ventas: avisa a quien lo atiende, administración y supervisión. */
+export async function avisarApoyoIA(conversationId: string, nota: string) {
+  const c = await conversacion(conversationId);
+  if (!c) return;
+  const { data: jefes } = await createAdminClient().from("profiles").select("id").in("role", ["admin", "supervisor"]).eq("active", true);
+  const destino = [...new Set([...(c.assigned_to ? [c.assigned_to] : []), ...(jefes ?? []).map((j) => j.id)])];
+  if (!destino.length) return;
+  await avisar({ titulo: `🤖 La IA le contestó a ${nombre(c)}`, cuerpo: nota.replace(/^🤖\s*/, ""), url: `/c/${c.id}`, tag: `apoyo-${c.id}` }, destino);
+}
+
 /** Administración liberó un chat que tenía la IA: ya lo puede tomar ventas. */
 export async function avisarLiberado(conversationId: string) {
   const c = await conversacion(conversationId);

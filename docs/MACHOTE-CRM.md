@@ -39,6 +39,7 @@ Lo que se hace fuera del código. Lo de Meta y WhatsApp lo hace el dueño de la 
    - Roles: `admin` (todo), `supervisor` (supervisora de ventas) y `seller` (vendedora). Para cambiar el rol de alguien sin tocar su PIN:
      `scripts/cambiar-rol.mts "Ventas 4" supervisor`. Ve el cambio al volver a entrar (o en menos de 1 hora).
 9. **Asesora IA:** escribir sus instrucciones, catálogo, información del negocio (pagos, horario, envíos) y respuestas rápidas.
+   - Cambiar el **«Pin de ubicación»** (Entrenar IA → información del negocio) por los enlaces de Maps y Waze del cliente: la migración `20261210010000` trae los de Yesandy.
    - Encenderla primero en "Solo pruebas".
    - Ojo: "retomar clientes que esperan" usa el horario del negocio; revisarlo en cada copia.
 10. **Dominio** (por ejemplo `crm.cliente.com`) y mover el webhook con el script de dominio.
@@ -86,6 +87,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Responder un chat lo deja leído y se limpian los viejos (migración `20261128010000`) | 19a0ddc |
 | Seleccionar varios chats para marcar leídos, asignar o eliminar | 19a0ddc |
 | **Rol supervisora de ventas** (`supervisor`): ve y maneja todos los chats como administración (responder, tomar, asignar o quitar a quien atiende, editar fichas, liberar para ventas, filtrar por vendedora en Bandeja y Seguimiento) y recibe el aviso cuando la IA falla. No entra a Entrenar IA ni a Configuración, no corrige respuestas de la IA, no marca contactos de prueba, no elimina chats ni ve el costo de la IA. Pantalla nueva **Resumen** (administración y supervisión): pendientes ahora y cómo va el día (lo mismo que `resumen-pendientes.mts` y `resumen-dia.mts`, ahora en `src/lib/resumen/`), con «Copiar para WhatsApp» y accesos a los chats y el seguimiento de cada persona. Migración `20261209010000`, script `cambiar-rol.mts` | (ver git log, 9-dic) |
+| **La IA apoya a ventas con horario y ubicación:** aunque el chat lo atienda una vendedora (tomado, pasado a ventas o con alguien del equipo escribiendo en las últimas 24 h), si el cliente pregunta el horario o la ubicación la IA contesta a los 60 s con los datos, manda el **pin** (Maps y Waze) e invita a venir con una pregunta de cierre. No toma el chat ni cambia la etapa; si la vendedora escribe antes, no contesta. Deja una **nota al pie del mensaje** (solo la ve el equipo, columna `messages.nota_interna`) y avisa al celular de quien atiende, administración y supervisión. Un filtro de palabras evita gastar IA en los demás mensajes. El pin se edita en Entrenar IA → «Pin de ubicación». Migración `20261210010000`, `src/lib/ia/apoyo.ts`, script `probar-apoyo.mts` | (ver git log, 10-dic) |
 | **Tres listas en la bandeja:** General, Sin contestar (el cliente escribió de último, sin importar la fecha) y Seguimiento importante (la IA marca promesas sin cumplir y ventas casi cerradas; sale al responder o con «Ya lo atendí»). Migración `20261208010000`, `src/lib/ia/seguimiento.ts`, script `revisar-seguimientos.mts` | (ver git log, 8-dic) |
 
 ### Plataforma
@@ -155,6 +157,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Lo que no se puede responder no cuenta ni se ofrece para tomar, con nota del motivo (7-dic) | ✅ | ⏳ pendiente |
 | IA más barata: caché, DeepSeek con proveedor más barato y clasificador sin mensajes de la IA (4-dic) | ✅ | ⏳ pendiente (comparte el tope de OpenRouter si usa la misma cuenta) |
 | Tres listas en la bandeja y envío sin esperar (8-dic, migración `20261208010000`) | ✅ | ⏳ pendiente |
+| La IA contesta horario y ubicación (con pin) en chats de vendedoras, con nota al pie y aviso (10-dic, migración `20261210010000`) | ✅ | ⏳ pendiente (cambiar el pin por el de TicoMall) |
 | La IA pasa al modelo de respaldo si el principal se enreda (8-dic) | ✅ | ⏳ pendiente (necesario si usa DeepSeek) |
 | La IA encuentra un jean por su código (26-13315A) además del nombre (TicoMall ad6eb1b) | ⏳ pendiente | ✅ |
 | Instrucciones de la IA con el estilo del dueño: ejemplos reales de sus respuestas, contesta el dato primero (TicoMall ad6eb1b). Para cada cliente nuevo: revisar sus chats contestados a mano y sacar de ahí los ejemplos | ⏳ hacer con los chats de Yesandy | ✅ |

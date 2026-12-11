@@ -96,6 +96,12 @@ function Burbuja({
           {m.evidencia.confirmada ? " · confirmado" : " · por confirmar"}
         </p>
       )}
+      {m.nota_interna && (
+        <p className="mt-1 max-w-[85%] rounded-lg border border-amber-300/60 bg-amber-50 px-2 py-1 text-xs text-amber-900 sm:max-w-[70%] dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
+          {m.nota_interna}
+          <span className="ml-1 opacity-70">(solo la ve el equipo)</span>
+        </p>
+      )}
       {corregir && m.sender_type === "ai" && m.body && !m.adjuntos.length && <BotonCorregir situacion={situacion} original={m.body} messageId={m.id} />}
       {m.delivery_status === "failed" && (
         <p className="mt-0.5 text-xs text-danger">No se entregó{m.error_message ? `: ${m.error_message}` : ""}</p>
