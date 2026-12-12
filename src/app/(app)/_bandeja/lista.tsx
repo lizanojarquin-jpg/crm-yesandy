@@ -141,7 +141,8 @@ export async function ListaConversaciones({
             </Link>
           )}
         </form>
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]">
+        {/* En el celular los filtros se deslizan de lado; en computadora bajan de línea para que se vean todos. */}
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] md:flex-wrap md:overflow-visible">
           {esAdmin && (
             <SelectVendedora
               actual={f.vendedora}
@@ -178,7 +179,7 @@ export async function ListaConversaciones({
             No se pueden responder
           </ChipEnlace>
         </div>
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]">
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] md:flex-wrap md:overflow-visible">
           {PLATAFORMAS.map((p) => (
             <ChipEnlace
               key={p.valor}
@@ -205,7 +206,7 @@ export async function ListaConversaciones({
           }
         />
       ) : (
-        <ul className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <ul className="md:min-h-0 md:flex-1 md:overflow-y-auto">
           {convs.map((c) => {
             const nombre = nombreContacto(c.contacto, c.contacto.contact_identities[0]?.handle);
             const activa = c.id === activeId;

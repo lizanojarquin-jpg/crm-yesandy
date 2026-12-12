@@ -17,9 +17,12 @@ const ITEMS: { href: string; label: string; icono: () => React.ReactNode; roles:
 export function NavLinks({
   rol,
   variante,
+  compacto = false,
 }: {
   rol: Rol;
   variante: "lateral" | "inferior";
+  /** Menú lateral achicado: solo iconos (el nombre sale al pasar el mouse). */
+  compacto?: boolean;
 }) {
   const path = usePathname();
   const items = ITEMS.filter((i) => i.roles.includes(rol));
@@ -46,10 +49,11 @@ export function NavLinks({
         href={href}
         prefetch={false}
         aria-current={activo ? "page" : undefined}
-        className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${activo ? "bg-accent/10 text-accent" : "text-muted hover:bg-background hover:text-foreground"}`}
+        title={compacto ? label : undefined}
+        className={`flex items-center gap-3 rounded-lg py-2 text-sm font-medium ${compacto ? "justify-center px-0" : "px-3"} ${activo ? "bg-accent/10 text-accent" : "text-muted hover:bg-background hover:text-foreground"}`}
       >
         <Icono />
-        {label}
+        <span className={compacto ? "sr-only" : undefined}>{label}</span>
       </Link>
     );
   });

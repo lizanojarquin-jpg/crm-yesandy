@@ -2,6 +2,8 @@
 
 /* Paleta sobria provisional. La identidad visual final se define en la Fase 4. */
 :root {
+  /* Barras de desplazamiento y controles del navegador en claro u oscuro según el sistema. */
+  color-scheme: light dark;
   --background: #f7f6f4;
   --surface: #ffffff;
   --foreground: #1c1b1a;
