@@ -87,6 +87,7 @@ export default async function ConversacionPage({
     <>
       <Link
         href={conQs("/", q)}
+        prefetch={false}
         aria-label="Volver a la bandeja"
         className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-background lg:hidden"
       >

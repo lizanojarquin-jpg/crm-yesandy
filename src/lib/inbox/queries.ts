@@ -5,7 +5,8 @@ import type { Filtros } from "./filtros";
 
 // Todas las lecturas usan la sesión del usuario: aplican las reglas RLS.
 
-export const POR_PAGINA = 150;
+// 60 y no 150: con 150 cada refresco pesaba 670 KB. El resto sale con «Ver más».
+export const POR_PAGINA = 60;
 
 export async function listarConversaciones(f: Filtros, usuarioId: string, esAdmin: boolean) {
   const sb = await createClient();

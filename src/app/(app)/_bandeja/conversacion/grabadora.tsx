@@ -139,7 +139,7 @@ export function Grabadora({
             <>
               iPhone bloqueó el micrófono. Cierra el CRM por completo (desliza hacia arriba y quítalo), ábrelo y toca <b>Permitir</b>. Para
               que no pregunte en cada audio, activa la{" "}
-              <Link href="/avisos#iphone" className="font-medium underline">
+              <Link href="/avisos#iphone" prefetch={false} className="font-medium underline">
                 máxima compatibilidad
               </Link>
               .

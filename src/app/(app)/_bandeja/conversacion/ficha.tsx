@@ -109,6 +109,7 @@ export async function Ficha({
               <li key={o.id}>
                 <Link
                   href={q ? `/c/${o.id}?${q}` : `/c/${o.id}`}
+                  prefetch={false}
                   className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-background"
                 >
                   <CanalPunto canal={o.canal.platform} />

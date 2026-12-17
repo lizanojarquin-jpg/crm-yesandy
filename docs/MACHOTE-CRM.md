@@ -21,8 +21,10 @@ Lo que se hace fuera del código. Lo de Meta y WhatsApp lo hace el dueño de la 
      Hay que agregar las dos migraciones de permisos que tiene TicoMall
      (`20261127020000_permisos_proyecto_nuevo.sql` y `20261127020100_permisos_por_columna.sql`).
    - Apagar el registro público. El bucket `attachments` debe ser privado.
+   - **Tamaño de la base:** revisar en Project Settings → Infrastructure que no quede en Nano (0,5 GB). Mínimo Micro; con la IA activa y varios celulares, Small (2 GB).
 3. **Vercel:** proyecto nuevo en el equipo Pro. Fijar Next.js en `vercel.json`, porque si no Vercel lo toma como "Other".
    - Variables (copiar los nombres de `.env.example`): Supabase, Zernio con su perfil propio y un secreto de webhook nuevo, OpenRouter y claves VAPID nuevas.
+   - En `vercel.json`, `regions` va en la misma zona que Supabase (Yesandy: base en us-east-2 → `cle1`; TicoMall: us-west-2 → `pdx1`).
 4. **Zernio:**
    - Un **perfil propio** por negocio. El perfil "Default" es solo de Yesandy. Ponerlo en `ZERNIO_PROFILE_ID`.
    - Un **webhook propio filtrado por ese perfil** (`profileIds`), para que cada CRM reciba solo sus eventos.
@@ -101,6 +103,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Modelos de IA nuevos tras el retiro de `gemini-2.5-flash` en OpenRouter | (ver git log, 3-dic) |
 | **CRM lento:** el tiempo real ya no recarga con cada cambio. Mensaje nuevo del chat abierto: al instante; lo demás, un refresco cada 10 s; los ✓✓ no recargan (`tiempo-real.tsx`) | (ver git log, 3-dic) |
 | **Enviar sin esperar:** el texto sale por `/api/enviar` y la caja queda libre al instante (`salientes.ts`); si falla, queda con Reintentar aunque se cambie de chat. Sin precarga de enlaces, el celular no carga la lista con un chat abierto y `no_respondible()` ya no consulta otra tabla por fila | (ver git log, 8-dic) |
+| **Menos peso en la bandeja:** 60 chats por página (antes 150, 670 KB por carga), sin precarga de Avisos ni del botón de volver, servidor en la misma región que la base (`vercel.json`) e índices nuevos. Migración `20261217190000` | (ver git log, 17-dic) |
 | **IA más barata:** las instrucciones fijas van en caché (`cache_control`); un modelo gratis (`OPENROUTER_MODEL_GRATIS`, "ninguno" lo apaga) contesta primero si no hay fotos y, si se satura o se enreda, sigue el pagado; el clasificador ya no revisa los mensajes de la IA; cada registro dice qué modelo contestó. Pruebas: de $0,033 a $0,009 en los 12 casos | 70d62c3 |
 | **IA de DeepSeek:** la asesora usa `deepseek/deepseek-v4.1-flash-1017` con Gemini 3 Flash y GPT-4.1 Mini de respaldo; si contesta vacío, repite el siguiente modelo. Toda llamada pide el proveedor más barato que no guarde datos (`provider: {sort: "price", data_collection: "deny"}`). El modelo gratis queda apagado salvo que se configure. Pruebas: de $0,033 (Gemini sin caché) a $0,003 en los 13 casos, con la misma calidad | 0a994a4 |
 | **«La IA no llegó a una respuesta»:** si un modelo contesta texto suelto o no para de buscar, sigue el de respaldo en vez de insistir con el mismo; el registro dice en qué se enredó. Prueba sin gasto: `scripts/prueba-enredo.mts` | (ver git log, 8-dic) |
@@ -112,6 +115,8 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 
 ## 3. Trampas ya conocidas (para no volver a caer)
 
+- **Base en Nano (0,5 GB):** se queda sin memoria, usa el disco como memoria y todo se pone lento aunque las consultas estén bien (17-dic: la bandeja tardó 37 s). Se ve en `/customer/v1/privileged/metrics`: `MemTotal` de unos 450 MB y casi todo el swap usado. Se arregla subiendo el tamaño, no con código (Yesandy pasó a Small el 17-dic: la espera de disco bajó a 0,1 %).
+- **Scripts masivos** (disculpas, reactivar, repartir): correrlos fuera de las horas fuertes; compiten con el equipo por la misma base.
 - **Precarga de `<Link>`:** cada `refresh()` vuelve a pedir todos los enlaces visibles (unas 30 cargas por refresco). En listas que se refrescan solas, `prefetch={false}`.
 - **Las acciones de Next van de una en una por celular:** lo que no debe esperar (enviar texto) va por una ruta, y lo lento dentro de una acción va en `after()`.
 - **Campos calculados en SQL:** con `set search_path` o una subconsulta adentro, Postgres los ejecuta fila por fila. Dejarlos sin eso para que los integre en la consulta.
@@ -163,6 +168,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | La IA contesta horario y ubicación (con pin) en chats de vendedoras, con nota al pie y aviso (10-dic, migración `20261210010000`) | ✅ | ⏳ pendiente (cambiar el pin por el de TicoMall) |
 | La IA pasa al modelo de respaldo si el principal se enreda (8-dic) | ✅ | ⏳ pendiente (necesario si usa DeepSeek) |
 | Vista para computadora: nada cortado, esconder menú, lista y ficha, ancho de la lista (12-dic) | ✅ | ⏳ pendiente (solo código, sin migración) |
+| Bandeja más liviana, región junto a la base e índices (17-dic, migración `20261217190000`) | ✅ | ⏳ pendiente (su región es `pdx1`; revisar el tamaño de su base) |
 | Resumen diario guardado en la pantalla Resumen (17-dic) | ✅ | ⏳ pendiente (necesita la pantalla Resumen) |
 | La IA encuentra un jean por su código (26-13315A) además del nombre (TicoMall ad6eb1b) | ⏳ pendiente | ✅ |
 | Instrucciones de la IA con el estilo del dueño: ejemplos reales de sus respuestas, contesta el dato primero (TicoMall ad6eb1b). Para cada cliente nuevo: revisar sus chats contestados a mano y sacar de ahí los ejemplos | ⏳ hacer con los chats de Yesandy | ✅ |

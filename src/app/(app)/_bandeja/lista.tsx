@@ -134,6 +134,7 @@ export async function ListaConversaciones({
           {f.buscar && (
             <Link
               href={enlace({ buscar: undefined })}
+              prefetch={false}
               aria-label="Quitar búsqueda"
               className="absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted hover:text-foreground"
             >

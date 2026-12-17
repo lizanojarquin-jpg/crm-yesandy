@@ -22,7 +22,7 @@ export async function BandejaShell({
   esAdmin: boolean;
   children: ReactNode;
 }) {
-  // En el celular, con un chat abierto la lista no se ve: no se carga ni se manda (son 150 filas en cada refresco).
+  // En el celular, con un chat abierto la lista no se ve: no se carga ni se manda (son 60 filas en cada refresco).
   const sinLista = activeId && /Mobi/i.test((await headers()).get("user-agent") ?? "");
   return (
     <>

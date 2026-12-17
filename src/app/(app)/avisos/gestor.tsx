@@ -67,7 +67,7 @@ export function FranjaAvisos() {
       <p className="flex-1">
         {e.ios && !e.instalada ? "Instala el CRM en tu iPhone para recibir avisos de mensajes nuevos." : "Activa los avisos para enterarte de los mensajes nuevos."}
       </p>
-      <Link href="/avisos" className="font-medium text-accent">
+      <Link href="/avisos" prefetch={false} className="font-medium text-accent">
         {e.ios && !e.instalada ? "Cómo" : "Activar"}
       </Link>
       <button
