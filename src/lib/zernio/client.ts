@@ -13,6 +13,16 @@ export class ZernioError extends Error {
   }
 }
 
+/**
+ * La llave ya se usó con otro contenido. Zernio solo guarda la llave de lo que salió bien (o de lo que
+ * WhatsApp dejó en duda), así que con una llave propia de cada archivo significa "esto ya salió".
+ */
+export const llaveYaUsada = (e: unknown) =>
+  e instanceof ZernioError && e.status === 422 && (e.body as { code?: string } | null)?.code === "idempotency_key_reused";
+
+/** WhatsApp no dijo si entregó el mensaje. Con la misma llave Zernio no lo vuelve a mandar. */
+export const envioEnDuda = (e: unknown, platform: string) => platform === "whatsapp" && e instanceof ZernioError && e.status === 502;
+
 function apiKey() {
   const key = process.env.ZERNIO_API_KEY;
   if (!key) throw new Error("Falta ZERNIO_API_KEY");

@@ -131,6 +131,8 @@ export function Composer({
   const ultimoEscribiendo = useRef(0);
   // Archivo ya subido → su ruta, para que un reintento no lo vuelva a subir.
   const subidos = useRef(new WeakMap<File, string>());
+  // Archivos que WhatsApp no confirmó: si se mandan otra vez, se suben de nuevo para que salgan de verdad.
+  const dudosos = useRef(new Set<string>());
   // Grabación → su versión de nota de voz para WhatsApp.
   const convertidos = useRef(new WeakMap<File, File>());
 
@@ -149,6 +151,7 @@ export function Composer({
       reportarFalla(fd.get("esAudio") === "1" ? "enviar audio" : "enviar mensaje", e);
       return { ok: false, mensaje: SE_CORTO };
     }
+    if (r?.dudosa) dudosos.current.add(r.dudosa);
     if (r?.ok) {
       // Se limpia lo enviado y se prepara una llave nueva contra envíos dobles.
       if (fd.get("esAudio") === "1") {
@@ -192,7 +195,10 @@ export function Composer({
     setSubiendo(true);
     setProblema(null);
     try {
-      const faltan = archivos.filter((f) => !subidos.current.has(f));
+      const faltan = archivos.filter((f) => {
+        const ruta = subidos.current.get(f);
+        return !ruta || dudosos.current.has(ruta);
+      });
       if (faltan.length) {
         // Una por una: en iPhone procesar varias a la vez agota la memoria y recarga la página.
         const listos: File[] = [];
@@ -302,8 +308,9 @@ export function Composer({
           }
         }
         if (!r?.ok) {
+          if (r?.dudosa) dudosos.current.add(r.dudosa);
           setProblema(
-            hechas ? `Se enviaron ${hechas} de ${total}. Toca enviar otra vez para mandar lo que falta.` : (r?.mensaje ?? "No se pudo enviar."),
+            r?.dudosa ? r.mensaje : hechas ? `Se enviaron ${hechas} de ${total}. Toca enviar otra vez para mandar lo que falta.` : (r?.mensaje ?? "No se pudo enviar."),
           );
           return;
         }

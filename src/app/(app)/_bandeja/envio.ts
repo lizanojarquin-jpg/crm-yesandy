@@ -1,9 +1,10 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { after } from "next/server";
 import { getUsuarioActual } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { markConversationRead, privateReplyToComment, replyToComment, sendInboxMessage, ZernioError } from "@/lib/zernio/client";
+import { envioEnDuda, llaveYaUsada, markConversationRead, privateReplyToComment, replyToComment, sendInboxMessage, ZernioError } from "@/lib/zernio/client";
 import { clasificarMensaje } from "@/lib/ia/clasificador";
 import { transcribirAudiosDeMensaje } from "@/lib/ia/transcribir";
 import { ventanaMensajes } from "@/lib/inbox/ventana";
@@ -13,8 +14,11 @@ import { marcarNoRespondible, motivoNoRespondible } from "@/lib/inbox/respondibl
 // el texto no va como acción porque Next manda las acciones de una en una y se perdería el resultado
 // si la vendedora cambia de chat antes de que termine.
 
-/** `enviadas`: fotos que alcanzaron a salir (en orden) cuando el envío se cortó a la mitad. */
-export type Estado = { ok: boolean; mensaje: string; n?: number; enviadas?: number } | null;
+/**
+ * `enviadas`: fotos que alcanzaron a salir (en orden) cuando el envío se cortó a la mitad.
+ * `dudosa`: archivo que WhatsApp no confirmó; para mandarlo otra vez hay que subirlo de nuevo (llave nueva).
+ */
+export type Estado = { ok: boolean; mensaje: string; n?: number; enviadas?: number; dudosa?: string } | null;
 
 /** `messageId`: mensaje guardado. `refrescar`: cambió algo en la pantalla aunque el envío fallara. */
 export type Resultado = NonNullable<Estado> & { messageId?: string | null; refrescar?: boolean };
@@ -105,6 +109,7 @@ export async function retirarIA(conversationId: string) {
 export function explicar(e: unknown): string {
   if (e instanceof ZernioError) {
     const t = JSON.stringify(e.body ?? "");
+    if (t.includes("idempotency_conflict")) return "El envío anterior todavía está en camino. Espera unos segundos y toca enviar otra vez.";
     if (t.includes("TEMPLATE_REQUIRED")) return "WhatsApp pide una plantilla aprobada: pasaron más de 24 horas desde el último mensaje del cliente.";
     if (t.includes("132001")) return "Meta no encontró esa plantilla (revisa el nombre y el idioma).";
     if (t.includes("131047")) return "Pasaron más de 24 horas: solo se puede enviar una plantilla aprobada.";
@@ -174,6 +179,7 @@ export async function enviarMensaje(conversationId: string, fd: FormData): Promi
   const accountId = conv.canal.zernio_account_id;
   const platform = conv.canal.platform;
   let enviadas = 0;
+  let enCurso: (typeof adjuntos)[number] | null = null;
   let messageId: string | null = null;
 
   try {
@@ -247,21 +253,36 @@ export async function enviarMensaje(conversationId: string, fd: FormData): Promi
 
       const base = { accountId, humanAgentTag: v.etiquetaAgente };
       // Con la misma llave, un reintento no repite lo que ya salió.
-      const llave = (s: string) => (idem ? (adjuntos.length ? `${idem}-${s}` : idem) : undefined);
+      // Con fotos, el texto se puede corregir antes de reintentar: su llave cambia si cambia el texto.
+      const llaveTexto = idem && adjuntos.length ? `${idem}-txt-${createHash("sha256").update(texto).digest("hex").slice(0, 16)}` : idem;
       const mandarTexto = async () => {
-        const r = await sendInboxMessage(conv.external_conversation_id, { ...base, message: texto, idempotencyKey: llave("txt") });
+        const r = await sendInboxMessage(conv.external_conversation_id, { ...base, message: texto, idempotencyKey: llaveTexto });
         messageId = await guardarSaliente(admin, conv.id, usuario.id, texto, r.messageId);
       };
-      const mandarArchivo = async (a: (typeof adjuntos)[number], i: number, conTexto: boolean) => {
+      const mandarArchivo = async (a: (typeof adjuntos)[number], conTexto: boolean) => {
+        enCurso = a;
         const r = await sendInboxMessage(conv.external_conversation_id, {
           ...base,
           message: conTexto ? texto : undefined,
           attachmentUrl: urls.get(a.ruta),
           attachmentType: a.tipo,
           voiceNote: a.tipo === "audio" && platform === "whatsapp" && a.ruta.endsWith(".ogg"),
-          // Cada foto subida tiene su propia llave: aunque se reintente en otro grupo, nunca sale dos veces.
-          idempotencyKey: a.tipo === "audio" ? llave(`a${i}`) : `foto-${a.ruta.split("/").pop()!.split(".")[0]}`,
+          // Cada archivo subido tiene su propia llave: aunque se reintente en otro grupo, nunca sale dos veces.
+          idempotencyKey: `${a.tipo === "audio" ? "audio" : "foto"}-${a.ruta.split("/").pop()!.split(".")[0]}`,
+        }).catch((e) => {
+          // El enlace temporal cambia en cada intento, así que Zernio no repite su respuesta: avisa que la
+          // llave ya se usó. Ese archivo ya salió (el celular no se enteró) y ya quedó guardado en el chat.
+          if (llaveYaUsada(e)) return null;
+          throw e;
         });
+        enCurso = null;
+        if (!r) {
+          enviadas++;
+          console.log("ya había salido", { conversacion: conv.id, canal: platform, tipo: a.tipo });
+          // Si corrigió el texto antes de reintentar, la foto salió con el texto anterior: el nuevo va aparte.
+          if (conTexto && !(await textoYaEnviado(admin, conv.id, texto))) await mandarTexto();
+          return;
+        }
         const id = await guardarSaliente(admin, conv.id, usuario.id, conTexto ? texto : null, r.messageId, undefined, a.tipo !== "audio");
         if (id) {
           await guardarAdjunto(admin, id, a.ruta, a.mime, a.tipo);
@@ -277,15 +298,15 @@ export async function enviarMensaje(conversationId: string, fd: FormData): Promi
       };
 
       if (audio) {
-        await mandarArchivo(audio, 0, false);
+        await mandarArchivo(audio, false);
       } else if (platform === "whatsapp") {
         // WhatsApp: el texto va como pie de la primera foto.
         if (!fotos.length) await mandarTexto();
-        for (const [i, f] of fotos.entries()) await mandarArchivo(f, i, i === 0 && !!texto);
+        for (const [i, f] of fotos.entries()) await mandarArchivo(f, i === 0 && !!texto);
       } else {
         // Facebook, Instagram y TikTok no juntan foto y texto: primero el texto y después las fotos.
         if (texto) await mandarTexto();
-        for (const [i, f] of fotos.entries()) await mandarArchivo(f, i, false);
+        for (const f of fotos) await mandarArchivo(f, false);
       }
     }
   } catch (e) {
@@ -295,6 +316,17 @@ export async function enviarMensaje(conversationId: string, fd: FormData): Promi
     // Falla definitiva: queda la nota para el equipo y deja de contar como pendiente.
     const motivo = motivoNoRespondible(e, conv.kind, privado);
     if (motivo) await marcarNoRespondible(conv.id, motivo);
+    const dudoso = enCurso as (typeof adjuntos)[number] | null;
+    if (dudoso && envioEnDuda(e, platform)) {
+      const que = dudoso.tipo === "audio" ? "el audio" : dudoso.tipo === "video" ? "el video" : fotos.length > 1 ? "la primera foto de las que quedan" : "la foto";
+      return {
+        ok: false,
+        refrescar: true,
+        enviadas,
+        dudosa: dudoso.ruta,
+        mensaje: `WhatsApp no confirmó si llegó ${que}. Revisa el chat: si ya aparece, no hace falta mandar eso otra vez (bórralo de aquí); si no aparece, toca enviar.`,
+      };
+    }
     if (fotos.length > 1 && enviadas > 0) {
       return {
         ok: false,
@@ -349,6 +381,19 @@ export async function guardarSaliente(
   // "Voy a preparar tu pedido", guías, etc.: se revisa después de responder, sin hacer esperar.
   if (data?.id && clasificar) after(() => clasificarMensaje(data.id).catch((e) => console.error("clasificador", e)));
   return data?.id ?? null;
+}
+
+/** ¿Ese texto ya salió en este chat en las últimas 24 horas (lo que dura la llave en Zernio)? */
+async function textoYaEnviado(admin: Admin, conversationId: string, texto: string) {
+  const { data } = await admin
+    .from("messages")
+    .select("id")
+    .eq("conversation_id", conversationId)
+    .eq("direction", "outbound")
+    .eq("body", texto)
+    .gte("created_at", new Date(Date.now() - 24 * 3600_000).toISOString())
+    .limit(1);
+  return Boolean(data?.length);
 }
 
 async function guardarAdjunto(admin: Admin, messageId: string, ruta: string, mime: string, tipo: TipoArchivo = "image") {
