@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { requireSupervision } from "@/lib/auth";
 import { listarEquipo } from "@/lib/inbox/queries";
 import { hoyCR, resumenDia } from "@/lib/resumen/dia";
+import { resumenesGuardados } from "@/lib/resumen/diario";
 import { resumenPendientes } from "@/lib/resumen/pendientes";
 import { textoRol } from "@/lib/usuarios";
 import { Card } from "@/components/ui/card";
@@ -11,9 +12,9 @@ import { Copiar } from "./copiar";
 export const metadata = { title: "Resumen · CRM Yesandy" };
 
 // Para administración y supervisión de ventas: pendientes, cómo va el día y qué atiende cada persona.
-export default async function ResumenPage({ searchParams }: { searchParams: Promise<{ dia?: string }> }) {
+export default async function ResumenPage({ searchParams }: { searchParams: Promise<{ dia?: string; diario?: string }> }) {
   const usuario = await requireSupervision();
-  const { dia: diaPedido } = await searchParams;
+  const { dia: diaPedido, diario } = await searchParams;
   const hoy = hoyCR();
   const dia = diaPedido && /^\d{4}-\d{2}-\d{2}$/.test(diaPedido) && diaPedido <= hoy ? diaPedido : hoy;
   const equipo = (await listarEquipo()).filter((p) => p.id !== usuario.id && p.role !== "admin");
@@ -24,6 +25,10 @@ export default async function ResumenPage({ searchParams }: { searchParams: Prom
         <h1 className="text-xl font-semibold">Resumen</h1>
         <p className="text-sm text-muted">Lo que falta por responder, cómo va el día y qué atiende cada persona del equipo.</p>
       </div>
+
+      <Suspense key={`diario-${diario}`} fallback={<Cargando titulo="Resumen diario" />}>
+        <Diario pedido={diario} dia={diaPedido ? dia : undefined} />
+      </Suspense>
 
       <Card className="flex flex-col gap-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Revisar a cada persona</h2>
@@ -64,6 +69,45 @@ export default async function ResumenPage({ searchParams }: { searchParams: Prom
         <Dia dia={dia} hoy={hoy} conCosto={usuario.rol === "admin"} />
       </Suspense>
     </div>
+  );
+}
+
+const fechaLarga = (dia: string) =>
+  new Intl.DateTimeFormat("es-CR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Costa_Rica" }).format(new Date(`${dia}T12:00:00-06:00`));
+
+/** El resumen que se guarda solo cada mañana; se pueden leer los de los últimos 30 días. */
+async function Diario({ pedido, dia }: { pedido?: string; dia?: string }) {
+  const guardados = await resumenesGuardados();
+  const r = guardados.find((x) => x.dia === pedido) ?? guardados[0];
+  return (
+    <Card className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Resumen diario</h2>
+        {r && (
+          <div className="flex flex-wrap gap-2">
+            <form method="get" className="flex gap-2">
+              {dia && <input type="hidden" name="dia" value={dia} />}
+              <select
+                name="diario"
+                defaultValue={r.dia}
+                aria-label="Día del resumen diario"
+                className="h-9 rounded-lg border border-border bg-surface px-2 text-sm"
+              >
+                {guardados.map((x) => (
+                  <option key={x.dia} value={x.dia}>
+                    {fechaLarga(x.dia)}
+                  </option>
+                ))}
+              </select>
+              <button className="h-9 rounded-lg border border-border px-3 text-sm font-medium hover:bg-background">Ver</button>
+            </form>
+            <Copiar texto={r.texto} />
+          </div>
+        )}
+      </div>
+      <p className="text-xs text-muted">Se guarda solo cada mañana desde las 8:00. Los números son los de esa hora.</p>
+      {r ? <Texto texto={r.texto} /> : <p className="text-sm text-muted">Todavía no hay ninguno guardado. El primero sale mañana a las 8:00.</p>}
+    </Card>
   );
 }
 

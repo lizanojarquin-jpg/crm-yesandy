@@ -106,6 +106,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | **«La IA no llegó a una respuesta»:** si un modelo contesta texto suelto o no para de buscar, sigue el de respaldo en vez de insistir con el mismo; el registro dice en qué se enredó. Prueba sin gasto: `scripts/prueba-enredo.mts` | (ver git log, 8-dic) |
 | Al retomar a un cliente que espera, la IA ya no dice "te envío opciones" (en ese mensaje no van fotos) y el registro dice qué modelo contestó | (ver git log, 4-dic) |
 | `scripts/reactivar-chats.mts`: tras una caída de la IA, escribe a los clientes que llevan 4 h o más esperando (dentro de las 24 h de Meta, los más viejos primero) y reparte todo a la vendedora con menos carga. `scripts/repartir-chats.mts` solo reparte | (ver git log, 4-dic) |
+| **Resumen diario en el CRM:** desde las 8:00 el primer mensaje que llega guarda el resumen de pendientes en `app_settings` (30 días) y se lee en la pantalla Resumen. No depende de una PC encendida ni necesita migración (`src/lib/resumen/diario.ts`) | (ver git log, 17-dic) |
 
 ---
 
@@ -162,6 +163,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | La IA contesta horario y ubicación (con pin) en chats de vendedoras, con nota al pie y aviso (10-dic, migración `20261210010000`) | ✅ | ⏳ pendiente (cambiar el pin por el de TicoMall) |
 | La IA pasa al modelo de respaldo si el principal se enreda (8-dic) | ✅ | ⏳ pendiente (necesario si usa DeepSeek) |
 | Vista para computadora: nada cortado, esconder menú, lista y ficha, ancho de la lista (12-dic) | ✅ | ⏳ pendiente (solo código, sin migración) |
+| Resumen diario guardado en la pantalla Resumen (17-dic) | ✅ | ⏳ pendiente (necesita la pantalla Resumen) |
 | La IA encuentra un jean por su código (26-13315A) además del nombre (TicoMall ad6eb1b) | ⏳ pendiente | ✅ |
 | Instrucciones de la IA con el estilo del dueño: ejemplos reales de sus respuestas, contesta el dato primero (TicoMall ad6eb1b). Para cada cliente nuevo: revisar sus chats contestados a mano y sacar de ahí los ejemplos | ⏳ hacer con los chats de Yesandy | ✅ |
 

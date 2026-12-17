@@ -5,6 +5,7 @@ import { processZernioEvent } from "@/lib/zernio/ingest";
 import { retomarConversaciones } from "@/lib/ia/retomar";
 import { revisarSeguimientos } from "@/lib/ia/seguimiento";
 import { revisarComentariosPendientes } from "@/lib/inbox/respondible";
+import { guardarResumenDiario } from "@/lib/resumen/diario";
 
 // La asesora IA espera unos segundos por si el cliente sigue escribiendo y luego piensa y envía.
 // (60 s de pausa + pensar + fotos, y a veces la revisión de comentarios.)
@@ -66,6 +67,8 @@ export async function POST(request: Request) {
     await revisarComentariosPendientes().catch((e) => console.error("revisar comentarios", e));
     // Y cada 15 min: elegir los chats de «Seguimiento importante».
     await revisarSeguimientos().catch((e) => console.error("seguimiento importante", e));
+    // Una vez al día, desde las 8:00: guardar el resumen que se lee en la pantalla Resumen.
+    await guardarResumenDiario().catch((e) => console.error("resumen diario", e));
   });
 
   return NextResponse.json({ ok: true });
