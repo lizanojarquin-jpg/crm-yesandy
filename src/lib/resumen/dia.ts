@@ -1,6 +1,7 @@
 import "server-only";
 // Resumen del día del CRM (asesora IA, ventas, seguimiento). Solo lee, no cambia nada.
 // Lo usan la pantalla Resumen (administración y supervisión) y scripts/resumen-dia.mts.
+import { estadoHorario } from "@/lib/horario";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { textoEtapa, type Etapa } from "@/lib/inbox/etiquetas";
 
@@ -20,11 +21,7 @@ export async function resumenDia(dia: string, { conCosto }: { conCosto: boolean 
     return c.gte(col, inicio.toISOString()).lt(col, fin.toISOString());
   }
   const horaCR = (iso: string) => new Date(new Date(iso).getTime() - 6 * 3600e3).toISOString().slice(11, 16);
-  const nocturno = (iso: string) => {
-    const [h, m] = horaCR(iso).split(":").map(Number);
-    const min = h * 60 + m;
-    return min < 8 * 60 + 30 || min >= 19 * 60;
-  };
+  const nocturno = (iso: string) => !estadoHorario(new Date(iso)).abierta;
 
   // Mensajes de clientes
   const { data: entrantes, error: eEntrantes } = await rango(
@@ -108,7 +105,7 @@ CLIENTES
 
 ASESORA IA
 - Respondió: ${cuenta("respondio")} veces · pasó a ventas: ${cuenta("traspaso") - retomadas.length} clientes · retomó clientes en espera: ${retomadas.length}
-- Atendió fuera de horario (antes de 8:30 a. m. o después de 7 p. m.): ${deNoche}
+- Atendió fuera de horario (antes de 8:30 a. m., después de 5 p. m. o domingo): ${deNoche}
 - No respondió (una persona atendía, etapa avanzada, etc.): ${cuenta("omitido")}
 - Errores: ${errores.length} (${lista(erroresPorTipo)})
 ${conCosto ? `- Costo del día: US$ ${costo.toFixed(3)}\n` : ""}${retomadas.length ? `- Retomados:\n${retomadas.map((r) => `  · ${horaCR(r.created_at)} ${r.detail!.slice(0, 160)}`).join("\n")}` : ""}

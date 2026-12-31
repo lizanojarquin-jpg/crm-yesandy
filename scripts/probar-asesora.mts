@@ -57,7 +57,7 @@ const casos: { nombre: string; canal?: "whatsapp" | "instagram" | "facebook"; et
   {
     nombre: "Horario domingo",
     turnos: [cli("A qué hora abren el domingo?")],
-    espera: "responde 9:00 a 3:00, sin pasar",
+    espera: "dice que los domingos está cerrado y da el horario de lunes a sábado, sin pasar",
   },
   {
     nombre: "Mayoreo",

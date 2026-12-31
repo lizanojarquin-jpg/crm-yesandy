@@ -45,6 +45,7 @@ Lo que se hace fuera del código. Lo de Meta y WhatsApp lo hace el dueño de la 
    - Encenderla primero en "Solo pruebas".
    - Ojo: "retomar clientes que esperan" usa el horario del negocio; revisarlo en cada copia.
 10. **Dominio** (por ejemplo `crm.cliente.com`) y mover el webhook con el script de dominio.
+   - **Horario:** se cambia en `src/lib/horario.ts` (días, horas y fechas cerradas) y en los textos de la base: `business_knowledge` («horario») y `quick_replies` («Ubicación y horario»). Revisar que no quede una regla vieja en `ai_lessons`.
 11. **Datos viejos:** con las cuentas conectadas, correr `scripts/completar-publicaciones.mts` para la vista previa de los comentarios.
 
 ---
@@ -111,6 +112,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Al retomar a un cliente que espera, la IA ya no dice "te envío opciones" (en ese mensaje no van fotos) y el registro dice qué modelo contestó | (ver git log, 4-dic) |
 | `scripts/reactivar-chats.mts`: tras una caída de la IA, escribe a los clientes que llevan 4 h o más esperando (dentro de las 24 h de Meta, los más viejos primero) y reparte todo a la vendedora con menos carga. `scripts/repartir-chats.mts` solo reparte | (ver git log, 4-dic) |
 | **Resumen diario en el CRM:** desde las 8:00 el primer mensaje que llega guarda el resumen de pendientes en `app_settings` (30 días) y se lee en la pantalla Resumen. No depende de una PC encendida ni necesita migración (`src/lib/resumen/diario.ts`) | (ver git log, 17-dic) |
+| **Horario en un solo archivo** (`src/lib/horario.ts`): lo usan la IA, retomar clientes y el resumen; acepta días cerrados y dice bien cuándo se abre | (ver git log, 31-dic) |
 
 ---
 
@@ -174,6 +176,7 @@ Para llevar una a otro CRM: ver el commit (`git show <commit>`), copiar el cambi
 | Reintento de fotos y audios sin falla ni repetidos (17-dic) | ✅ | ⏳ pendiente (solo código, sin migración) |
 | Resumen diario guardado en la pantalla Resumen (17-dic) | ✅ | ⏳ pendiente (necesita la pantalla Resumen) |
 | La IA encuentra un jean por su código (26-13315A) además del nombre (TicoMall ad6eb1b) | ⏳ pendiente | ✅ |
+| Horario en un solo archivo, con días cerrados (31-dic) | ✅ | ⏳ pendiente (poner el horario de TicoMall) |
 | Instrucciones de la IA con el estilo del dueño: ejemplos reales de sus respuestas, contesta el dato primero (TicoMall ad6eb1b). Para cada cliente nuevo: revisar sus chats contestados a mano y sacar de ahí los ejemplos | ⏳ hacer con los chats de Yesandy | ✅ |
 
 Las dos últimas nacieron en TicoMall. Si sirven para todos, conviene traerlas a esta base.

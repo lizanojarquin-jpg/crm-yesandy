@@ -6,6 +6,7 @@ import { chatConHerramientas, type Herramienta, type MensajeChat, type Parte } f
 import { buscarProductos, CATEGORIAS, productosActivos, type Producto } from "./catalogo";
 import { avisarApoyoIA, avisarFallaIA, avisarTraspaso } from "@/lib/push";
 import { fotoParaEnviar } from "./foto-catalogo";
+import { estadoHorario } from "@/lib/horario";
 import { pendienteDelCliente, pensarApoyo, puedePreguntarHorarioOUbicacion, type TemaApoyo } from "./apoyo";
 
 // Asesora IA (Fase 6): contesta primero en los mensajes directos como asesora, no como
@@ -44,18 +45,10 @@ const CANAL: Record<Plataforma, string> = {
 export type ModoIA = "apagada" | "pruebas" | "encendida";
 
 // ---------------------------------------------------------------------
-// Horario (igual al de business_knowledge): L-S 8:30-19:00, D 9:00-15:00, hora de Costa Rica
+// Horario (igual al de business_knowledge): L-S 8:30-17:00, domingo cerrado. Se cambia en lib/horario.ts
 // ---------------------------------------------------------------------
 export function estadoTienda(ahora = new Date()) {
-  const cr = new Date(ahora.getTime() - 6 * 3600_000); // Costa Rica: UTC-6 todo el año
-  const dia = cr.getUTCDay();
-  const min = cr.getUTCHours() * 60 + cr.getUTCMinutes();
-  const [abre, cierra] = dia === 0 ? [9 * 60, 15 * 60] : [8 * 60 + 30, 19 * 60];
-  const abierta = min >= abre && min < cierra;
-  let proxima: string;
-  if (abierta) proxima = "";
-  else if (min < abre) proxima = dia === 0 ? "hoy a las 9:00 a. m." : "hoy a las 8:30 a. m.";
-  else proxima = dia === 6 ? "mañana domingo a las 9:00 a. m." : "mañana a las 8:30 a. m.";
+  const { abierta, proxima } = estadoHorario(ahora);
   const texto = ahora.toLocaleString("es-CR", {
     timeZone: "America/Costa_Rica",
     weekday: "long",

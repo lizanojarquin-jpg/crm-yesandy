@@ -1,4 +1,5 @@
 import "server-only";
+import { horarioDelDia } from "@/lib/horario";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cargarConvIA, enviarRespuesta, estadoTienda, historialParaIA, leerAjustesIA, modelosUsados, pensar, traspasar } from "./asesora";
 
@@ -25,7 +26,7 @@ export const instruccion = (horas: number) =>
   // 4-dic: escribió "te envío unas opciones" y con este mensaje no sale ninguna foto.
   'Con este mensaje no se envían fotos ni enlaces: no digas "te envío", "te mando opciones" ni nada parecido; la asesora le envía lo que haga falta.';
 
-/** Minutos con la tienda abierta entre dos momentos (L-S 8:30-19:00, D 9:00-15:00, hora de Costa Rica). */
+/** Minutos con la tienda abierta entre dos momentos (L-S 8:30-17:00, domingo cerrado, hora de Costa Rica). */
 export function minutosHabiles(desde: Date, hasta: Date): number {
   if (hasta <= desde) return 0;
   const CR = 6 * 3600_000;
@@ -36,8 +37,9 @@ export function minutosHabiles(desde: Date, hasta: Date): number {
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + CR;
   };
   for (let dia = inicioDia(desde.getTime()); dia < hasta.getTime(); dia += 86400_000) {
-    const semana = new Date(dia - CR + 12 * 3600_000).getUTCDay();
-    const [abre, cierra] = semana === 0 ? [9 * 60, 15 * 60] : [8 * 60 + 30, 19 * 60];
+    const horario = horarioDelDia(new Date(dia));
+    if (!horario) continue;
+    const [abre, cierra] = horario;
     const a = Math.max(desde.getTime(), dia + abre * 60_000);
     const b = Math.min(hasta.getTime(), dia + cierra * 60_000);
     if (b > a) total += (b - a) / 60_000;

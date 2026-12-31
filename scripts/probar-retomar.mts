@@ -5,10 +5,10 @@ import { minutosHabiles, retomarConversaciones } from "../src/lib/ia/retomar";
 const casos: [string, string, string, number][] = [
   // [descripción, desde, hasta, minutos esperados]
   ["lunes 10:00 → 16:00", "2026-11-23T10:00:00-06:00", "2026-11-23T16:00:00-06:00", 360],
-  ["lunes 18:00 → martes 9:30 (cierra 19:00, abre 8:30)", "2026-11-23T18:00:00-06:00", "2026-11-24T09:30:00-06:00", 60 + 60],
+  ["lunes 16:00 → martes 9:30 (cierra 17:00, abre 8:30)", "2026-11-23T16:00:00-06:00", "2026-11-24T09:30:00-06:00", 60 + 60],
   ["noche completa: lunes 20:00 → martes 8:00", "2026-11-23T20:00:00-06:00", "2026-11-24T08:00:00-06:00", 0],
-  ["sábado 17:00 → domingo 11:00 (domingo abre 9:00)", "2026-11-28T17:00:00-06:00", "2026-11-29T11:00:00-06:00", 120 + 120],
-  ["domingo 14:00 → lunes 9:00 (domingo cierra 15:00)", "2026-11-29T14:00:00-06:00", "2026-11-30T09:00:00-06:00", 60 + 30],
+  ["sábado 15:00 → domingo 11:00 (domingo cerrado)", "2026-11-28T15:00:00-06:00", "2026-11-29T11:00:00-06:00", 120],
+  ["domingo 14:00 → lunes 9:00 (domingo cerrado)", "2026-11-29T14:00:00-06:00", "2026-11-30T09:00:00-06:00", 30],
 ];
 let fallas = 0;
 for (const [nombre, a, b, esperado] of casos) {
